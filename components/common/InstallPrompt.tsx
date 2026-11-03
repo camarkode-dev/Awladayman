@@ -119,8 +119,8 @@ export function InstallPrompt() {
       </div>
 
       {showIOSGuide && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-4 sm:items-center">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl dark:bg-gray-900">
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 p-4 sm:items-center touch-pan-y">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl dark:bg-gray-900 touch-pan-y">
             <div className="mb-5 flex items-center justify-between">
               <h3 className="font-black text-gray-900 dark:text-white">إضافة إلى الشاشة الرئيسية</h3>
               <button

@@ -6,6 +6,7 @@ import { formatCurrency } from '@/lib/utils';
 import { usePOSStore } from '@/stores/pos.store';
 import { cn } from '@/lib/utils';
 import { appendPaymentReceiptImage } from '@/lib/payment-receipt';
+import { useScrollLock } from '@/components/common/use-scroll-lock';
 
 interface PaymentModalProps {
   total: number;
@@ -39,6 +40,9 @@ export function PaymentModal({ total, currency, onConfirm, onClose, isProcessing
   ]);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const confirmLockRef = useRef(false);
+
+  useScrollLock({ enabled: true });
 
   const handleClose = () => {
     setSplitMode(false);
@@ -74,24 +78,36 @@ export function PaymentModal({ total, currency, onConfirm, onClose, isProcessing
     return appendPaymentReceiptImage(notes, receiptPreview);
   };
 
+  const handleConfirm = () => {
+    if (!canConfirm || confirmLockRef.current) return;
+    confirmLockRef.current = true;
+    if (splitMode) {
+      setSplitPayments(splitRows.map((row) => ({ method: row.method, amount: parseFloat(row.amount) || 0 })));
+      onConfirm(splitTotal, buildExtraNotes());
+      return;
+    }
+    onConfirm(paymentMethod === 'CREDIT' ? 0 : paidNum, buildExtraNotes());
+  };
+
   useEffect(() => {
     inputRef.current?.select();
     inputRef.current?.focus();
   }, []);
 
   useEffect(() => {
+    if (!isProcessing) confirmLockRef.current = false;
+  }, [isProcessing]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Enter' && canConfirm) {
-        if (splitMode) {
-          setSplitPayments(splitRows.map((row) => ({ method: row.method, amount: parseFloat(row.amount) || 0 })));
-        }
-        onConfirm(paymentMethod === 'CREDIT' ? 0 : (splitMode ? splitTotal : paidNum), buildExtraNotes());
+        handleConfirm();
       }
       if (event.key === 'Escape') handleClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [buildExtraNotes, canConfirm, handleClose, onConfirm, paidNum, paymentMethod, setSplitPayments, splitMode, splitRows, splitTotal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canConfirm, handleClose, handleConfirm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const resetReceiptFields = () => {
     setTransferRef('');
@@ -175,8 +191,8 @@ export function PaymentModal({ total, currency, onConfirm, onClose, isProcessing
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm touch-pan-y">
+      <div className="my-4 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 touch-pan-y">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
           <h2 className="text-xl font-black text-gray-900 dark:text-white">إتمام الدفع</h2>
           <button onClick={handleClose} className="rounded-xl p-2 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800">
@@ -401,14 +417,7 @@ export function PaymentModal({ total, currency, onConfirm, onClose, isProcessing
           )}
 
           <button
-            onClick={() => {
-              if (splitMode) {
-                setSplitPayments(splitRows.map((row) => ({ method: row.method, amount: parseFloat(row.amount) || 0 })));
-                onConfirm(splitTotal, buildExtraNotes());
-                return;
-              }
-              onConfirm(paymentMethod === 'CREDIT' ? 0 : paidNum, buildExtraNotes());
-            }}
+            onClick={handleConfirm}
             disabled={!canConfirm}
             className="btn-brand flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-lg font-black disabled:cursor-not-allowed disabled:opacity-50"
           >

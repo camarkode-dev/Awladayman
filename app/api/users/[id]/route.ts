@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getAuthUser, ok, unauthorized, forbidden, notFound, handleError, audit } from '@/lib/api-utils';
 import { updateUserSchema } from '@/lib/validations';
+import { notifyAllActiveUsers } from '@/lib/notifications';
 
 type P = { params: { id: string } };
 
@@ -33,6 +34,14 @@ export async function PATCH(req: NextRequest, { params }: P) {
       include: { branch: true },
     });
     await audit(dbUser.id, 'UPDATE', 'user', params.id, body);
+    await notifyAllActiveUsers({
+      type: 'SYSTEM',
+      title: 'User updated',
+      titleAr: 'تم تعديل مستخدم',
+      message: `User ${user.firstName} ${user.lastName} was updated`,
+      messageAr: `تم تعديل المستخدم ${user.firstName} ${user.lastName}`,
+      data: { entity: 'user', entityId: user.id, action: 'UPDATE' },
+    });
     return ok(user);
   } catch (e) { return handleError(e); }
 }
@@ -56,6 +65,14 @@ export async function DELETE(_: NextRequest, { params }: P) {
       data: { isActive: false },
     });
     await audit(dbUser.id, 'DELETE', 'user', params.id);
+    await notifyAllActiveUsers({
+      type: 'SYSTEM',
+      title: 'User deleted',
+      titleAr: 'تم حذف مستخدم',
+      message: 'User was deleted',
+      messageAr: 'تم حذف مستخدم من النظام',
+      data: { entity: 'user', entityId: params.id, action: 'DELETE' },
+    });
     return ok(user);
   } catch (e) { return handleError(e); }
 }

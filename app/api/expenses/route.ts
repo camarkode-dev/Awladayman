@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthUser, ok, created, unauthorized, forbidden, handleError } from '@/lib/api-utils';
 import { expenseSchema } from '@/lib/validations';
+import { notifyAllActiveUsers } from '@/lib/notifications';
 
 export async function GET(req: NextRequest) {
   const { dbUser } = await getAuthUser();
@@ -44,6 +45,14 @@ export async function POST(req: NextRequest) {
         date: body.date ? new Date(body.date) : new Date(),
         branchId: body.branchId || dbUser.branchId || undefined,
       },
+    });
+    await notifyAllActiveUsers({
+      type: 'INFO',
+      title: 'Expense added',
+      titleAr: 'تمت إضافة مصروف',
+      message: `Expense ${expense.title} was added`,
+      messageAr: `تمت إضافة المصروف ${expense.titleAr || expense.title}`,
+      data: { entity: 'expense', entityId: expense.id, action: 'CREATE' },
     });
     return created(expense);
   } catch (e) { return handleError(e); }

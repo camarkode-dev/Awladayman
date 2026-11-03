@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { getAuthUser, ok, created, unauthorized, forbidden, handleError, audit } from '@/lib/api-utils';
 import { stockTransferSchema } from '@/lib/validations';
 import { err } from '@/lib/api-utils';
+import { notifyAllActiveUsers } from '@/lib/notifications';
 
 export async function GET(req: NextRequest) {
   const { dbUser } = await getAuthUser('ADMIN');
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
     const body = stockTransferSchema.parse(await req.json());
 
     if (body.fromBranchId === body.toBranchId) {
-      return err('الفرع المصدر والوجهة متطابقان', 400);
+      return err('Source and destination branches must be different.', 400);
     }
 
     const [product, fromInv, toInv] = await Promise.all([
@@ -55,9 +56,9 @@ export async function POST(req: NextRequest) {
       prisma.inventory.findFirst({ where: { productId: body.productId, branchId: body.toBranchId } }),
     ]);
 
-    if (!product) return err('المنتج غير موجود', 404);
+    if (!product) return err('Product not found', 404);
     if (!fromInv || fromInv.quantity < body.quantity) {
-      return err(`مخزون غير كافٍ. المتاح: ${fromInv?.quantity ?? 0}`, 400);
+      return err(`Insufficient stock. Available: ${fromInv?.quantity ?? 0}`, 400);
     }
 
     const transfer = await prisma.$transaction(async (tx) => {
@@ -90,22 +91,18 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Notify
-      await tx.notification.create({
-        data: {
-          type: 'STOCK_TRANSFER',
-          title: 'Stock Transfer Completed',
-          titleAr: 'تم نقل المخزون',
-          message: `Transferred ${body.quantity} units of ${product.nameAr || product.name}`,
-          messageAr: `تم نقل ${body.quantity} وحدة من ${product.nameAr || product.name}`,
-          data: { transferId: t.id, quantity: body.quantity },
-        },
-      });
-
       return t;
     });
 
     await audit(dbUser.id, 'CREATE', 'stock_transfer', transfer.id, { quantity: body.quantity, productId: body.productId });
+    await notifyAllActiveUsers({
+      type: 'STOCK_TRANSFER',
+      title: 'Stock Transfer Completed',
+      titleAr: 'تم نقل المخزون',
+      message: `Transferred ${body.quantity} units of ${product.nameAr || product.name}`,
+      messageAr: `تم نقل ${body.quantity} وحدة من ${product.nameAr || product.name}`,
+      data: { transferId: transfer.id, quantity: body.quantity, entity: 'stock_transfer', action: 'CREATE' },
+    });
     return created(transfer);
   } catch (e) {
     return handleError(e);

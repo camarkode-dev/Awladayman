@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useShopStore } from '@/stores/shop.store';
 import { CheckoutModal } from '@/components/shop/checkout-modal';
+import { ProductImage } from '@/components/shop/product-image';
 import { AuthModal } from '@/components/shop/auth-modal';
 import { cn, formatCurrency } from '@/lib/utils';
 import { ArrowRight, ChevronLeft, ChevronRight, Clock3, Loader2, ShoppingCart, Sparkles } from 'lucide-react';
@@ -198,8 +199,8 @@ export function ProductDetail({ productId }: { productId: string }) {
           <div className="space-y-4">
             <div className="overflow-hidden rounded-[20px] border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
               <div className="relative aspect-square bg-gray-100 dark:bg-gray-800">
-                <img
-                  src={images[selectedImage] || product.image || '/placeholder.png'}
+                <ProductImage
+                  src={images[selectedImage] || product.image}
                   alt={productLabel(product)}
                   className="h-full w-full object-cover"
                 />
@@ -283,7 +284,7 @@ export function ProductDetail({ productId }: { productId: string }) {
                         key={item.id}
                         className="flex items-center gap-3 rounded-2xl border border-gray-100 p-3 transition-colors hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800"
                       >
-                        <img src={item.image || '/placeholder.png'} alt={productLabel(item)} className="h-16 w-16 rounded-xl object-cover" />
+                      <ProductImage src={item.image} alt={productLabel(item)} className="h-16 w-16 rounded-xl object-cover" />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-bold text-gray-900 dark:text-white">{productLabel(item)}</p>
                           <p className="text-xs text-gray-500">{formatCurrency(item.price, renderedCurrency)}</p>

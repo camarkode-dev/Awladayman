@@ -140,6 +140,13 @@ export const notificationsApi = {
   deleteAll: () => del('/notifications'),
 };
 
+export const adminNotificationsApi = {
+  list: (params?: any) => get('/dashboard/notifications', params),
+  create: (data: any) => post('/dashboard/notifications', data),
+  update: (id: string, data: any) => patch(`/dashboard/notifications/${id}`, data),
+  delete: (id: string) => del(`/dashboard/notifications/${id}`),
+};
+
 export const usersApi = {
   list: (params?: any) => get('/users', params),
   get: (id: string) => get(`/users/${id}`),

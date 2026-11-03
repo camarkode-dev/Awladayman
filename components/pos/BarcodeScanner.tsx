@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, Camera, CameraOff, Keyboard, ScanLine, CheckCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useScrollLock } from '@/components/common/use-scroll-lock';
 
 interface BarcodeScannerProps {
   onScan: (barcode: string) => void;
@@ -27,6 +28,8 @@ export function BarcodeScanner({
   const [isScanning, setIsScanning] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanSuccess, setScanSuccess] = useState(false);
+
+  useScrollLock({ enabled: variant === 'modal' });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -277,9 +280,9 @@ export function BarcodeScanner({
         }
       `}</style>
 
-      <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center">
+      <div className="fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center touch-pan-y">
         <div
-          className="w-full md:max-w-md flex flex-col bg-gray-950 md:rounded-3xl overflow-hidden shadow-2xl"
+          className="w-full md:max-w-md flex flex-col bg-gray-950 md:rounded-3xl overflow-hidden shadow-2xl touch-pan-y"
           style={{ animation: 'scannerIn 0.22s ease-out both', maxHeight: '92dvh' }}
           onClick={e => e.stopPropagation()}
         >
@@ -350,7 +353,7 @@ export function BarcodeScanner({
             {/* USB hint */}
             <div className="flex items-center justify-center gap-1.5 text-gray-600 text-xs pb-1">
               <Keyboard size={11} />
-              <span>ماسح USB / Bluetooth يعمل تلقائياً</span>
+              <span>ماسح USB أو البلوتوث يعمل تلقائيًا</span>
             </div>
           </div>
         </div>

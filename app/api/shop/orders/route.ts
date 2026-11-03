@@ -1,13 +1,22 @@
 export const dynamic = 'force-dynamic';
 import { type NotificationType } from '@prisma/client';
+import { NotificationCampaignKind } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { createClient } from '@/lib/supabase/server';
 import { ok, unauthorized, handleError, created } from '@/lib/api-utils';
 import { shopCheckoutSchema } from '@/lib/validations';
 import { uploadShopReceiptImage } from '@/lib/shop-storage';
+import { validateShopDiscountCode } from '@/lib/shop-discount-codes';
 
 const MAX_RECEIPT_TOTAL_BYTES = 4 * 1024 * 1024;
+
+function buildOrderNumber(clientRequestId: string) {
+  const now = new Date();
+  const datePart = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const requestPart = clientRequestId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 18);
+  return `ORD-${datePart}-${requestPart}`;
+}
 
 async function getShopAuthUser() {
   const supabase = await createClient();
@@ -19,6 +28,7 @@ async function ensureCustomerRecord(data: {
   name: string;
   email: string;
   phone?: string | null;
+  address?: string | null;
 }) {
   const customer = await prisma.customer.findFirst({
     where: {
@@ -28,12 +38,24 @@ async function ensureCustomerRecord(data: {
       ],
     },
   });
-  if (customer) return customer;
+  if (customer) {
+    if (data.address && customer.address !== data.address) {
+      return prisma.customer.update({
+        where: { id: customer.id },
+        data: {
+          name: data.name,
+          address: data.address,
+        },
+      });
+    }
+    return customer;
+  }
   return prisma.customer.create({
     data: {
       name: data.name,
       email: data.email,
       phone: data.phone || null,
+      address: data.address || null,
     },
   });
 }
@@ -60,6 +82,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const user = await getShopAuthUser();
   if (!user) return unauthorized();
+  let retryOrderNumber: string | null = null;
 
   try {
     const isFormData = req.headers.get('content-type')?.includes('multipart/form-data');
@@ -69,6 +92,18 @@ export async function POST(req: NextRequest) {
       : await req.json();
 
     const validated = shopCheckoutSchema.parse(body);
+    const clientRequestId = validated.clientRequestId || crypto.randomUUID();
+    const orderNumber = buildOrderNumber(clientRequestId);
+    retryOrderNumber = orderNumber;
+
+    const existingOrder = await prisma.shopOrder.findUnique({
+      where: { orderNumber },
+      include: { items: true, customer: true, branch: true },
+    });
+    if (existingOrder && existingOrder.authUserId === user.id) {
+      return ok({ order: existingOrder, duplicate: true });
+    }
+
     const receiptFiles = payload
       ? payload.getAll('receiptFiles').filter((value): value is File => value instanceof File)
       : [];
@@ -81,6 +116,7 @@ export async function POST(req: NextRequest) {
       name: validated.customerName,
       email: validated.customerEmail,
       phone: validated.customerPhone,
+      address: validated.customerAddress,
     });
 
     const products = await prisma.product.findMany({
@@ -117,14 +153,46 @@ export async function POST(req: NextRequest) {
       return sum + (product.compareAtPrice - product.price) * item.quantity;
     }, 0);
 
+    const promoCode = validated.promoCode ? validated.promoCode.trim().toUpperCase() : '';
+    const promoCampaign = promoCode
+      ? await prisma.notificationCampaign.findFirst({
+          where: {
+            kind: NotificationCampaignKind.PROMO_CODE,
+            code: { equals: promoCode, mode: 'insensitive' },
+          },
+        })
+      : null;
+    const promoValidation = promoCampaign
+      ? {
+          status:
+            promoCampaign.isActive && (!promoCampaign.startsAt || promoCampaign.startsAt <= new Date()) && (!promoCampaign.expiresAt || promoCampaign.expiresAt >= new Date())
+              ? 'VALID'
+              : 'EXPIRED',
+          discountPercent: promoCampaign.discountPercent || 0,
+          message:
+            promoCampaign.isActive && (!promoCampaign.startsAt || promoCampaign.startsAt <= new Date()) && (!promoCampaign.expiresAt || promoCampaign.expiresAt >= new Date())
+              ? 'كود الخصم فعال'
+              : 'كود الخصم منتهي الصلاحية',
+        }
+      : promoCode
+        ? validateShopDiscountCode(promoCode)
+        : null;
+    if (promoCode && promoValidation?.status !== 'VALID') {
+      throw new Error(promoValidation?.message || 'كود الخصم غير صالح');
+    }
+    const promoDiscountAmount = promoCode
+      ? Math.max(0, ((subtotalBeforeInstallment - discountAmount) * (promoValidation?.discountPercent || 0)) / 100)
+      : 0;
+
     const taxAmount = validated.items.reduce((sum, item) => {
       const product = productMap.get(item.productId);
       const rate = product?.taxRate || 0;
       return sum + (product?.price || 0) * item.quantity * (rate / 100);
     }, 0);
     const installmentPercentage = validated.installmentPercentage || 0;
-    const installmentAmount = ((subtotalBeforeInstallment - discountAmount + taxAmount) * installmentPercentage) / 100;
-    const totalAfterInstallment = subtotalBeforeInstallment - discountAmount + taxAmount + installmentAmount;
+    const subtotalAfterDiscounts = Math.max(0, subtotalBeforeInstallment - discountAmount - promoDiscountAmount);
+    const installmentAmount = ((subtotalAfterDiscounts + taxAmount) * installmentPercentage) / 100;
+    const totalAfterInstallment = Math.max(0, subtotalAfterDiscounts + taxAmount + installmentAmount);
 
     const uploadedReceipts: Awaited<ReturnType<typeof uploadShopReceiptImage>>[] = [];
     for (const file of receiptFiles) {
@@ -138,7 +206,11 @@ export async function POST(req: NextRequest) {
     }
 
     const order = await prisma.$transaction(async (tx) => {
-      const orderNumber = `ORD-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(new Date().getDate()).padStart(2, '0')}-${String(Date.now()).slice(-6)}`;
+      const existingInTransaction = await tx.shopOrder.findUnique({
+        where: { orderNumber },
+        include: { items: true, customer: true, branch: true },
+      });
+      if (existingInTransaction && existingInTransaction.authUserId === user.id) return existingInTransaction;
 
       const createdOrder = await tx.shopOrder.create({
         data: {
@@ -148,6 +220,7 @@ export async function POST(req: NextRequest) {
           customerName: validated.customerName,
           customerEmail: validated.customerEmail,
           customerPhone: validated.customerPhone || null,
+          customerAddress: validated.customerAddress || null,
           paymentMethod: validated.paymentMethod as any,
           status: 'PENDING_PAYMENT_REVIEW',
           paymentReviewStatus: 'PENDING_PAYMENT_REVIEW',
@@ -156,6 +229,8 @@ export async function POST(req: NextRequest) {
           installmentAmount,
           totalAfterInstallment,
           discountAmount,
+          promoCode: promoCode || null,
+          promoDiscountAmount,
           taxAmount,
           totalAmount: totalAfterInstallment,
           branchId: validated.branchId || null,
@@ -209,7 +284,16 @@ export async function POST(req: NextRequest) {
     });
 
     return created({ order });
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === 'P2002' && retryOrderNumber) {
+      const existingOrder = await prisma.shopOrder.findUnique({
+        where: { orderNumber: retryOrderNumber },
+        include: { items: true, customer: true, branch: true },
+      });
+      if (existingOrder && existingOrder.authUserId === user.id) {
+        return ok({ order: existingOrder, duplicate: true });
+      }
+    }
     return handleError(error, 'POST /api/shop/orders');
   }
 }

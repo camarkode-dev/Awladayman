@@ -1,189 +1,457 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { apiClient } from '@/lib/api';
-import { Bell, BellOff, Package, AlertTriangle, CheckCircle, Info, Trash2 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+
+import { useEffect, useMemo, useState } from 'react';
+import { Bell, CalendarClock, Check, CircleAlert, Copy, Eye, Filter, Loader2, PenSquare, RefreshCw, Save, ShieldAlert, Tag, Trash2, Megaphone } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { adminNotificationsApi } from '@/lib/api';
+import { cn, formatDate } from '@/lib/utils';
 
-interface Notification {
+type CampaignKind = 'OFFER' | 'PROMO_CODE' | 'ANNOUNCEMENT';
+
+type Campaign = {
   id: string;
-  type: 'LOW_STOCK' | 'SALE' | 'SYSTEM' | 'INFO';
+  kind: CampaignKind;
   title: string;
-  titleAr?: string;
+  titleAr?: string | null;
   message: string;
-  messageAr?: string;
-  isRead: boolean;
+  messageAr?: string | null;
+  code?: string | null;
+  discountPercent?: number | null;
+  targetUrl?: string | null;
+  isActive: boolean;
+  startsAt?: string | null;
+  expiresAt?: string | null;
   createdAt: string;
-  data?: any;
-}
-
-const TYPE_CONFIG: Record<string, { icon: any; color: string; bg: string }> = {
-  LOW_STOCK: { icon: AlertTriangle, color: 'text-amber-500', bg: 'bg-amber-50 dark:bg-amber-950' },
-  SALE: { icon: CheckCircle, color: 'text-green-500', bg: 'bg-green-50 dark:bg-green-950' },
-  SYSTEM: { icon: Info, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-950' },
-  INFO: { icon: Bell, color: 'text-brand-500', bg: 'bg-brand-50 dark:bg-brand-950' },
+  updatedAt: string;
+  createdBy?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    role: string;
+  } | null;
 };
 
-function timeAgo(date: string) {
-  const diff = Date.now() - new Date(date).getTime();
-  const m = Math.floor(diff / 60000);
-  const h = Math.floor(m / 60);
-  const d = Math.floor(h / 24);
-  if (d > 0) return `منذ ${d} ${d === 1 ? 'يوم' : 'أيام'}`;
-  if (h > 0) return `منذ ${h} ${h === 1 ? 'ساعة' : 'ساعات'}`;
-  if (m > 0) return `منذ ${m} دقيقة`;
-  return 'الآن';
+type CampaignForm = {
+  kind: CampaignKind;
+  title: string;
+  titleAr: string;
+  message: string;
+  messageAr: string;
+  code: string;
+  discountPercent: string;
+  targetUrl: string;
+  startsAt: string;
+  expiresAt: string;
+  isActive: boolean;
+};
+
+const emptyForm: CampaignForm = {
+  kind: 'OFFER',
+  title: '',
+  titleAr: '',
+  message: '',
+  messageAr: '',
+  code: '',
+  discountPercent: '',
+  targetUrl: '',
+  startsAt: '',
+  expiresAt: '',
+  isActive: true,
+};
+
+const kindBadge: Record<CampaignKind, string> = {
+  OFFER: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+  PROMO_CODE: 'bg-brand-100 text-brand-700 dark:bg-brand-950 dark:text-brand-300',
+  ANNOUNCEMENT: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+};
+
+function campaignKindLabel(kind: CampaignKind) {
+  switch (kind) {
+    case 'PROMO_CODE':
+      return 'كود خصم';
+    case 'OFFER':
+      return 'عرض';
+    default:
+      return 'إعلان';
+  }
 }
 
-export default function NotificationsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+function toInputDate(value?: string | null) {
+  return value ? new Date(value).toISOString().slice(0, 16) : '';
+}
+
+function parseOptionalNumber(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export default function AdminNotificationsPage() {
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<CampaignForm>(emptyForm);
+  const [search, setSearch] = useState('');
+  const [filterKind, setFilterKind] = useState<'all' | CampaignKind>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'inactive'>('all');
 
   const load = async () => {
     setLoading(true);
     try {
-      const res: any = await apiClient.get('/notifications');
-      setNotifications(res?.data || []);
-    } catch { toast.error('فشل تحميل الإشعارات'); }
-    setLoading(false);
+      const data: any = await adminNotificationsApi.list({
+        search: search.trim() || undefined,
+        kind: filterKind === 'all' ? undefined : filterKind,
+        status: filterStatus === 'all' ? undefined : filterStatus,
+      });
+      setCampaigns(Array.isArray(data?.campaigns) ? data.campaigns : []);
+    } catch (error: any) {
+      toast.error(error?.message || 'تعذر تحميل الإشعارات');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const markRead = async (id: string) => {
+  const reset = () => {
+    setForm(emptyForm);
+    setEditingId(null);
+  };
+
+  const startEdit = (campaign: Campaign) => {
+    setEditingId(campaign.id);
+    setForm({
+      kind: campaign.kind,
+      title: campaign.title,
+      titleAr: campaign.titleAr || '',
+      message: campaign.message,
+      messageAr: campaign.messageAr || '',
+      code: campaign.code || '',
+      discountPercent: campaign.discountPercent != null ? String(campaign.discountPercent) : '',
+      targetUrl: campaign.targetUrl || '',
+      startsAt: toInputDate(campaign.startsAt),
+      expiresAt: toInputDate(campaign.expiresAt),
+      isActive: campaign.isActive,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+
+    if (!form.title.trim() || !form.message.trim()) {
+      toast.error('العنوان والوصف مطلوبان');
+      return;
+    }
+    if (form.kind === 'PROMO_CODE' && !form.code.trim()) {
+      toast.error('كود الخصم مطلوب');
+      return;
+    }
+
+    const payload = {
+      kind: form.kind,
+      title: form.title.trim(),
+      titleAr: form.titleAr.trim() || undefined,
+      message: form.message.trim(),
+      messageAr: form.messageAr.trim() || undefined,
+      code: form.code.trim() || undefined,
+      discountPercent: parseOptionalNumber(form.discountPercent),
+      targetUrl: form.targetUrl.trim() || undefined,
+      startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : undefined,
+      expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : undefined,
+      isActive: form.isActive,
+    };
+
     try {
-      await apiClient.patch(`/notifications/${id}/read`);
-      setNotifications((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n));
-    } catch {}
+      setSaving(true);
+      if (editingId) {
+        await adminNotificationsApi.update(editingId, payload);
+        toast.success('تم تحديث الإشعار');
+      } else {
+        await adminNotificationsApi.create(payload);
+        toast.success('تمت إضافة الإشعار وإرساله للمستخدمين');
+      }
+      reset();
+      await load();
+    } catch (error: any) {
+      toast.error(error?.message || 'تعذر حفظ الإشعار');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const markAllRead = async () => {
+  const remove = async (id: string) => {
+    if (!confirm('هل تريد حذف هذه الحملة؟')) return;
     try {
-      await apiClient.patch('/notifications/read-all');
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-      toast.success('تم تحديد الكل كمقروء');
-    } catch { toast.error('فشل'); }
+      setSaving(true);
+      await adminNotificationsApi.delete(id);
+      toast.success('تم حذف الإشعار');
+      if (editingId === id) reset();
+      await load();
+    } catch (error: any) {
+      toast.error(error?.message || 'تعذر الحذف');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const deleteNotification = async (id: string) => {
+  const copyCode = async (code?: string | null) => {
+    if (!code) return;
     try {
-      await apiClient.delete(`/notifications/${id}`);
-      setNotifications((prev) => prev.filter((n) => n.id !== id));
-    } catch { toast.error('فشل الحذف'); }
+      await navigator.clipboard.writeText(code);
+      toast.success('تم نسخ الكود');
+    } catch {
+      toast.error('تعذر النسخ');
+    }
   };
 
-  const clearAll = async () => {
-    try {
-      await apiClient.delete('/notifications');
-      setNotifications([]);
-      toast.success('تم حذف جميع الإشعارات');
-    } catch { toast.error('فشل'); }
-  };
-
-  const filtered = filter === 'unread' ? notifications.filter((n) => !n.isRead) : notifications;
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const stats = useMemo(() => {
+    const active = campaigns.filter((item) => item.isActive).length;
+    const promos = campaigns.filter((item) => item.kind === 'PROMO_CODE').length;
+    const offers = campaigns.filter((item) => item.kind === 'OFFER').length;
+    const announcements = campaigns.filter((item) => item.kind === 'ANNOUNCEMENT').length;
+    return { active, promos, offers, announcements };
+  }, [campaigns]);
 
   return (
-    <div className="space-y-5 max-w-3xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h2 className="text-xl font-black text-gray-900 dark:text-white">الإشعارات</h2>
-          {unreadCount > 0 && (
-            <span className="bg-brand-500 text-white text-xs font-bold px-2.5 py-1 rounded-full">{unreadCount}</span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {unreadCount > 0 && (
-            <button onClick={markAllRead} className="text-sm text-brand-500 hover:text-brand-600 font-semibold px-3 py-1.5 rounded-xl hover:bg-brand-50 dark:hover:bg-brand-950 transition-colors">
-              تحديد الكل كمقروء
+    <div className="space-y-6">
+      <section className="rounded-[28px] border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
+              <Megaphone size={14} />
+              لوحة إدارة الإشعارات
+            </div>
+            <h1 className="mt-3 text-2xl font-black text-gray-900 dark:text-white">إدارة العروض وأكواد الخصم</h1>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              أضف إعلانًا أو عرضًا أو كود خصم، وسيصل إشعار تلقائي إلى مستخدمي المتجر.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={load} className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800">
+              <RefreshCw size={16} />
+              تحديث
             </button>
-          )}
-          {notifications.length > 0 && (
-            <button onClick={clearAll} className="text-sm text-red-400 hover:text-red-500 font-semibold px-3 py-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-950 transition-colors flex items-center gap-1.5">
-              <Trash2 size={14} />
-              مسح الكل
+            <button onClick={reset} className="inline-flex items-center gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-900 dark:bg-brand-950 dark:text-brand-300">
+              <Save size={16} />
+              إشعار جديد
             </button>
-          )}
+          </div>
         </div>
-      </div>
 
-      {/* Filter tabs */}
-      <div className="flex gap-2 border-b border-gray-100 dark:border-gray-800">
-        <button
-          onClick={() => setFilter('all')}
-          className={cn('pb-2.5 px-1 text-sm font-semibold border-b-2 transition-colors', filter === 'all' ? 'border-brand-500 text-brand-500' : 'border-transparent text-gray-400 hover:text-gray-600')}
-        >
-          جميع الإشعارات ({notifications.length})
-        </button>
-        <button
-          onClick={() => setFilter('unread')}
-          className={cn('pb-2.5 px-1 text-sm font-semibold border-b-2 transition-colors', filter === 'unread' ? 'border-brand-500 text-brand-500' : 'border-transparent text-gray-400 hover:text-gray-600')}
-        >
-          غير مقروء ({unreadCount})
-        </button>
-      </div>
+        <div className="mt-5 grid gap-3 md:grid-cols-4">
+          {[
+            { label: 'الإجمالي', value: campaigns.length, icon: Bell },
+            { label: 'النشط', value: stats.active, icon: Check },
+            { label: 'العروض', value: stats.offers, icon: Tag },
+            { label: 'الأكواد', value: stats.promos, icon: Copy },
+          ].map(({ label, value, icon: Icon }) => (
+            <div key={label} className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
+              <div className="flex items-center gap-2 text-sm font-semibold text-gray-600 dark:text-gray-300">
+                <Icon size={15} className="text-brand-500" />
+                {label}
+              </div>
+              <p className="mt-2 text-2xl font-black text-gray-900 dark:text-white">{value}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
-      {/* Notifications list */}
-      <div className="space-y-2">
-        {loading ? (
-          Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="card p-4 animate-pulse">
-              <div className="flex gap-4">
-                <div className="w-10 h-10 rounded-2xl bg-gray-100 dark:bg-gray-800" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-4 bg-gray-100 dark:bg-gray-800 rounded w-48" />
-                  <div className="h-3 bg-gray-100 dark:bg-gray-800 rounded w-full" />
-                </div>
+      <section className="grid gap-5 xl:grid-cols-[0.95fr_1.05fr]">
+        <form onSubmit={submit} className="rounded-[28px] border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black text-gray-900 dark:text-white">{editingId ? 'تعديل الحملة' : 'إضافة حملة جديدة'}</h2>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">املأ الحقول الأساسية ثم احفظ لتصلك الإشعارات للمستخدمين مباشرة.</p>
+            </div>
+            {editingId ? (
+              <button type="button" onClick={reset} className="rounded-2xl border border-gray-200 px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-800 dark:text-gray-300 dark:hover:bg-gray-800">
+                إلغاء التعديل
+              </button>
+            ) : null}
+          </div>
+
+          <div className="mt-5 grid gap-4">
+            <div>
+              <label className="label">نوع الحملة</label>
+              <select value={form.kind} onChange={(e) => setForm((prev) => ({ ...prev, kind: e.target.value as CampaignKind }))} className="input">
+                <option value="OFFER">عرض</option>
+                <option value="PROMO_CODE">كود خصم</option>
+                <option value="ANNOUNCEMENT">إعلان</option>
+              </select>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="label">العنوان</label>
+                <input className="input" value={form.title} onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))} placeholder="خصم 20% لفترة محدودة" />
+              </div>
+              <div>
+                <label className="label">العنوان بالعربية</label>
+                <input className="input" value={form.titleAr} onChange={(e) => setForm((prev) => ({ ...prev, titleAr: e.target.value }))} placeholder="عرض خاص لفترة محدودة" />
               </div>
             </div>
-          ))
-        ) : filtered.length === 0 ? (
-          <div className="card py-20 flex flex-col items-center justify-center text-gray-300 dark:text-gray-600">
-            <BellOff size={52} className="mb-4 opacity-50" />
-            <p className="font-medium text-gray-400">لا توجد إشعارات</p>
-            {filter === 'unread' && <p className="text-sm text-gray-300 mt-1">كل الإشعارات مقروءة</p>}
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="label">الوصف</label>
+                <textarea className="input min-h-28" value={form.message} onChange={(e) => setForm((prev) => ({ ...prev, message: e.target.value }))} placeholder="اكتب وصفًا واضحًا للعرض أو الكود" />
+              </div>
+              <div>
+                <label className="label">الوصف بالعربية</label>
+                <textarea className="input min-h-28" value={form.messageAr} onChange={(e) => setForm((prev) => ({ ...prev, messageAr: e.target.value }))} placeholder="اكتب الوصف العربي" />
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="label">كود الخصم</label>
+                <input className="input font-mono uppercase" value={form.code} onChange={(e) => setForm((prev) => ({ ...prev, code: e.target.value.toUpperCase() }))} placeholder="SAVE20" dir="ltr" />
+              </div>
+              <div>
+                <label className="label">نسبة الخصم %</label>
+                <input className="input" type="number" min="0" max="100" step="0.01" value={form.discountPercent} onChange={(e) => setForm((prev) => ({ ...prev, discountPercent: e.target.value }))} placeholder="20" dir="ltr" />
+              </div>
+            </div>
+
+            <div>
+              <label className="label">رابط العرض</label>
+              <input className="input" value={form.targetUrl} onChange={(e) => setForm((prev) => ({ ...prev, targetUrl: e.target.value }))} placeholder="https://..." dir="ltr" />
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="label">بداية العرض</label>
+                <input className="input" type="datetime-local" value={form.startsAt} onChange={(e) => setForm((prev) => ({ ...prev, startsAt: e.target.value }))} dir="ltr" />
+              </div>
+              <div>
+                <label className="label">نهاية العرض</label>
+                <input className="input" type="datetime-local" value={form.expiresAt} onChange={(e) => setForm((prev) => ({ ...prev, expiresAt: e.target.value }))} dir="ltr" />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-semibold text-gray-700 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-200">
+              <input
+                type="checkbox"
+                checked={form.isActive}
+                onChange={(e) => setForm((prev) => ({ ...prev, isActive: e.target.checked }))}
+                className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+              />
+              تفعيل الحملة وإرسالها للمستخدمين
+            </label>
+
+            <button type="submit" disabled={saving} className="btn-brand flex items-center justify-center gap-2 py-3.5 text-base font-black disabled:opacity-60">
+              {saving ? <Loader2 className="animate-spin" size={18} /> : editingId ? <PenSquare size={18} /> : <Save size={18} />}
+              {editingId ? 'حفظ التعديل' : 'نشر الإشعار'}
+            </button>
           </div>
-        ) : (
-          filtered.map((n) => {
-            const config = TYPE_CONFIG[n.type] || TYPE_CONFIG.INFO;
-            const Icon = config.icon;
-            return (
-              <div
-                key={n.id}
-                onClick={() => { if (!n.isRead) markRead(n.id); }}
-                className={cn(
-                  'card p-4 flex items-start gap-4 transition-all cursor-pointer group',
-                  !n.isRead ? 'border-brand-100 dark:border-brand-900 bg-brand-50/30 dark:bg-brand-950/20' : 'hover:bg-gray-50 dark:hover:bg-gray-800/50',
-                )}
-              >
-                <div className={cn('w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0', config.bg)}>
-                  <Icon size={18} className={config.color} />
+        </form>
+
+        <div className="space-y-4">
+          <div className="rounded-[28px] border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h2 className="text-lg font-black text-gray-900 dark:text-white">الحملات المنشورة</h2>
+                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">يمكنك تعديل الحملة أو حذفها، وسيتم إرسال إشعار للمستخدمين بعد كل عملية.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <div className="relative">
+                  <Filter size={15} className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input className="input pe-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث..." />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className={cn('text-sm font-semibold', !n.isRead ? 'text-gray-900 dark:text-white' : 'text-gray-700 dark:text-gray-300')}>
-                      {n.titleAr || n.title}
-                    </p>
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      {!n.isRead && <span className="w-2 h-2 rounded-full bg-brand-500 flex-shrink-0" />}
-                      <button
-                        onClick={(e) => { e.stopPropagation(); deleteNotification(n.id); }}
-                        className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-950 text-gray-300 hover:text-red-400 transition-all"
-                      >
-                        <Trash2 size={13} />
+                <select className="input min-w-32" value={filterKind} onChange={(e) => setFilterKind(e.target.value as any)}>
+                  <option value="all">الأنواع</option>
+                  <option value="OFFER">العروض</option>
+                  <option value="PROMO_CODE">الأكواد</option>
+                  <option value="ANNOUNCEMENT">الإعلانات</option>
+                </select>
+                <select className="input min-w-32" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value as any)}>
+                  <option value="all">الحالة</option>
+                  <option value="active">نشط</option>
+                  <option value="inactive">غير نشط</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="rounded-[28px] border border-gray-200 bg-white p-10 text-center shadow-sm dark:border-gray-800 dark:bg-gray-900">
+              <Loader2 className="mx-auto animate-spin text-brand-500" size={24} />
+              <p className="mt-3 text-sm text-gray-500">جاري تحميل الحملات...</p>
+            </div>
+          ) : campaigns.length === 0 ? (
+            <div className="rounded-[28px] border border-dashed border-gray-300 bg-white p-10 text-center shadow-sm dark:border-gray-700 dark:bg-gray-900">
+              <CircleAlert className="mx-auto text-gray-300 dark:text-gray-600" size={32} />
+              <p className="mt-3 text-sm font-semibold text-gray-500">لا توجد حملات بعد</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {campaigns.map((campaign) => (
+                <article key={campaign.id} className="rounded-[24px] border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                  <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-black text-gray-900 dark:text-white">{campaign.titleAr || campaign.title}</h3>
+                        <span className={cn('rounded-full px-2.5 py-1 text-[11px] font-bold', kindBadge[campaign.kind])}>{campaignKindLabel(campaign.kind)}</span>
+                        <span className={cn('rounded-full px-2.5 py-1 text-[11px] font-bold', campaign.isActive ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300')}>
+                          {campaign.isActive ? 'نشط' : 'متوقف'}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm leading-6 text-gray-500 dark:text-gray-400">{campaign.messageAr || campaign.message}</p>
+
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {campaign.code ? (
+                          <button
+                            type="button"
+                            onClick={() => copyCode(campaign.code)}
+                            className="inline-flex items-center gap-2 rounded-2xl border border-dashed border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-700 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
+                          >
+                            <Copy size={14} />
+                            {campaign.code}
+                          </button>
+                        ) : null}
+                        {typeof campaign.discountPercent === 'number' ? (
+                          <span className="rounded-2xl bg-brand-50 px-3 py-2 text-sm font-bold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
+                            خصم {campaign.discountPercent}%
+                          </span>
+                        ) : null}
+                        {campaign.targetUrl ? (
+                          <a href={campaign.targetUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800">
+                            <Eye size={14} />
+                            فتح الرابط
+                          </a>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-400">
+                        <span className="inline-flex items-center gap-1"><CalendarClock size={13} /> {formatDate(campaign.createdAt)}</span>
+                        <span>بواسطة {campaign.createdBy?.firstName ? `${campaign.createdBy.firstName} ${campaign.createdBy.lastName}` : 'الإدارة'}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 xl:justify-end">
+                      <button type="button" onClick={() => startEdit(campaign)} className="inline-flex items-center gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-900 dark:bg-brand-950 dark:text-brand-300">
+                        <PenSquare size={15} />
+                        تعديل
+                      </button>
+                      <button type="button" onClick={() => remove(campaign.id)} className="inline-flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                        <Trash2 size={15} />
+                        حذف
                       </button>
                     </div>
                   </div>
-                  <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{n.messageAr || n.message}</p>
-                  <p className="text-xs text-gray-300 dark:text-gray-600 mt-1.5">{timeAgo(n.createdAt)}</p>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

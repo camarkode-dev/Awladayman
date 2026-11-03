@@ -26,6 +26,26 @@ export async function GET() {
         currency: true,
         taxRate: true,
         logo: true,
+        invoiceSettings: {
+          select: {
+            id: true,
+            logoUrl: true,
+            footerNote: true,
+            footerNoteAr: true,
+            address: true,
+            addressAr: true,
+            paymentName: true,
+            paymentPhone: true,
+            paymentEmail: true,
+            qrOneLabel: true,
+            qrOneValue: true,
+            qrTwoLabel: true,
+            qrTwoValue: true,
+            showTaxNumber: true,
+            taxNumber: true,
+            showLogo: true,
+          },
+        },
       },
     });
 
@@ -42,31 +62,40 @@ export async function PUT(req: NextRequest) {
 
   try {
     const body = tenantSettingsSchema.parse(await req.json());
-    const tenant = await prisma.tenant.update({
-      where: { id: dbUser.tenantId },
-      data: {
-        name: body.name,
-        nameAr: body.nameAr || null,
-        phone: body.phone || null,
-        logo: body.logo || null,
-        currency: body.currency,
-        taxRate: body.taxRate,
-      },
-      select: {
-        id: true,
-        name: true,
-        nameAr: true,
-        phone: true,
-        currency: true,
-        taxRate: true,
-        logo: true,
-      },
+    const tenant = await prisma.$transaction(async (tx) => {
+      const updatedTenant = await tx.tenant.update({
+        where: { id: dbUser.tenantId },
+        data: {
+          name: body.name,
+          nameAr: body.nameAr || null,
+          phone: body.phone || null,
+          logo: body.logo || null,
+          currency: body.currency,
+          taxRate: body.taxRate,
+        },
+      });
+
+      if (body.invoiceSettings) {
+        await tx.invoiceSettings.upsert({
+          where: { tenantId: dbUser.tenantId },
+          create: {
+            tenantId: dbUser.tenantId,
+            ...body.invoiceSettings,
+          },
+          update: {
+            ...body.invoiceSettings,
+          },
+        });
+      }
+
+      return updatedTenant;
     });
 
     await audit(dbUser.id, 'UPDATE', 'tenant', dbUser.tenantId, {
       currency: tenant.currency,
       taxRate: tenant.taxRate,
       logoChanged: body.logo !== undefined,
+      invoiceSettingsChanged: !!body.invoiceSettings,
     });
 
     return ok(tenant);

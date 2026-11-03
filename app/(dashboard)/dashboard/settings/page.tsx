@@ -30,6 +30,8 @@ import { type PrinterConfig, useSettingsStore } from '@/stores/settings.store';
 
 const tabs = [
   { id: 'store', label: 'المتجر', icon: Settings },
+  { id: 'invoice', label: 'الفاتورة', icon: Settings },
+  { id: 'payment', label: 'طرق الدفع', icon: PlugZap },
   { id: 'printer', label: 'الطابعة', icon: Printer },
   { id: 'language', label: 'اللغة', icon: Globe },
   { id: 'security', label: 'الأمان', icon: Shield },
@@ -50,7 +52,9 @@ export default function SettingsPage() {
   } = useSettingsStore();
 
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]['id']>('store');
-  const [saving, setSaving] = useState(false);
+  const [storeSaving, setStoreSaving] = useState(false);
+  const [invoiceSaving, setInvoiceSaving] = useState(false);
+  const [paymentSaving, setPaymentSaving] = useState(false);
   const [printerBusy, setPrinterBusy] = useState<string | null>(null);
   const [printerStatus, setPrinterStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [oldPassword, setOldPassword] = useState('');
@@ -65,6 +69,24 @@ export default function SettingsPage() {
     taxRate: '0',
     country: 'EG' as SupportedCountry,
     currency: getRegionalConfig('EG').currency,
+  });
+  const [invoiceForm, setInvoiceForm] = useState({
+    address: '',
+    addressAr: '',
+    footerNote: '',
+    footerNoteAr: '',
+    taxNumber: '',
+    showTaxNumber: false,
+    showLogo: true,
+  });
+  const [paymentForm, setPaymentForm] = useState({
+    paymentName: '',
+    paymentPhone: '',
+    paymentEmail: '',
+    qrOneLabel: 'QR 1',
+    qrOneValue: '',
+    qrTwoLabel: 'QR 2',
+    qrTwoValue: '',
   });
 
   const resizeLogo = (file: File) =>
@@ -119,6 +141,25 @@ export default function SettingsPage() {
       country: resolvedCountry,
       currency: resolvedCurrency,
     });
+    const settings = tenant?.invoiceSettings || null;
+    setInvoiceForm({
+      address: settings?.address || '',
+      addressAr: settings?.addressAr || '',
+      footerNote: settings?.footerNote || '',
+      footerNoteAr: settings?.footerNoteAr || '',
+      taxNumber: settings?.taxNumber || '',
+      showTaxNumber: Boolean(settings?.showTaxNumber),
+      showLogo: settings?.showLogo ?? true,
+    });
+    setPaymentForm({
+      paymentName: settings?.paymentName || '',
+      paymentPhone: settings?.paymentPhone || '',
+      paymentEmail: settings?.paymentEmail || '',
+      qrOneLabel: settings?.qrOneLabel || 'QR 1',
+      qrOneValue: settings?.qrOneValue || '',
+      qrTwoLabel: settings?.qrTwoLabel || 'QR 2',
+      qrTwoValue: settings?.qrTwoValue || '',
+    });
   }, [country, settingsCurrency, tenant]);
 
   const regional = useMemo(() => getRegionalConfig(storeForm.country), [storeForm.country]);
@@ -129,7 +170,7 @@ export default function SettingsPage() {
   };
 
   const saveStore = async () => {
-    setSaving(true);
+    setStoreSaving(true);
     try {
       const payload = {
         name: storeForm.name,
@@ -147,7 +188,70 @@ export default function SettingsPage() {
     } catch (error: any) {
       toast.error(error?.message || 'تعذر حفظ الإعدادات');
     } finally {
-      setSaving(false);
+      setStoreSaving(false);
+    }
+  };
+
+  const saveInvoiceSettings = async () => {
+    setInvoiceSaving(true);
+    try {
+      const payload = {
+        name: storeForm.name,
+        nameAr: storeForm.nameAr,
+        phone: storeForm.phone,
+        logo: storeForm.logo || null,
+        taxRate: parseFloat(storeForm.taxRate || '0'),
+        currency: storeForm.currency,
+        country: storeForm.country,
+        invoiceSettings: {
+          address: invoiceForm.address || null,
+          addressAr: invoiceForm.addressAr || null,
+          footerNote: invoiceForm.footerNote || null,
+          footerNoteAr: invoiceForm.footerNoteAr || null,
+          taxNumber: invoiceForm.taxNumber || null,
+          showTaxNumber: invoiceForm.showTaxNumber,
+          showLogo: invoiceForm.showLogo,
+          logoUrl: storeForm.logo || tenant?.logo || null,
+        },
+      };
+      const updatedTenant = await tenantApi.update(payload);
+      updateTenant(updatedTenant || payload);
+      toast.success('تم حفظ بيانات الفاتورة وطرق الدفع');
+    } catch (error: any) {
+      toast.error(error?.message || 'تعذر حفظ بيانات الفاتورة');
+    } finally {
+      setInvoiceSaving(false);
+    }
+  };
+
+  const savePaymentSettings = async () => {
+    setPaymentSaving(true);
+    try {
+      const payload = {
+        name: storeForm.name,
+        nameAr: storeForm.nameAr,
+        phone: storeForm.phone,
+        logo: storeForm.logo || null,
+        taxRate: parseFloat(storeForm.taxRate || '0'),
+        currency: storeForm.currency,
+        country: storeForm.country,
+        invoiceSettings: {
+          paymentName: paymentForm.paymentName || null,
+          paymentPhone: paymentForm.paymentPhone || null,
+          paymentEmail: paymentForm.paymentEmail || null,
+          qrOneLabel: paymentForm.qrOneLabel || null,
+          qrOneValue: paymentForm.qrOneValue || null,
+          qrTwoLabel: paymentForm.qrTwoLabel || null,
+          qrTwoValue: paymentForm.qrTwoValue || null,
+        },
+      };
+      const updatedTenant = await tenantApi.update(payload);
+      updateTenant(updatedTenant || payload);
+      toast.success('تم حفظ بيانات الدفع');
+    } catch (error: any) {
+      toast.error(error?.message || 'تعذر حفظ بيانات الدفع');
+    } finally {
+      setPaymentSaving(false);
     }
   };
 
@@ -276,13 +380,13 @@ export default function SettingsPage() {
                 <div className="flex items-center gap-4">
                   <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-gray-900">
                     {storeForm.logo ? (
-                      <img src={storeForm.logo} alt="لوجو المتجر" className="h-full w-full object-contain" />
+                      <img src={storeForm.logo} alt="شعار المتجر" className="h-full w-full object-contain" />
                     ) : (
-                      <img src="/logo-mark.png" alt="اللوجو الافتراضي" className="h-full w-full object-contain" />
+                      <img src="/logo-mark.png" alt="الشعار الافتراضي" className="h-full w-full object-contain" />
                     )}
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-gray-900 dark:text-white">لوجو المتجر</p>
+                    <p className="text-sm font-bold text-gray-900 dark:text-white">شعار المتجر</p>
                     <p className="mt-1 text-xs text-gray-400">يظهر في القائمة، شاشة البيع، والإيصال المطبوع.</p>
                   </div>
                 </div>
@@ -290,7 +394,7 @@ export default function SettingsPage() {
                 <div className="flex flex-wrap gap-2">
                   <label className="btn-secondary inline-flex cursor-pointer items-center gap-2">
                     <Upload size={16} />
-                    رفع لوجو
+                    رفع شعار
                     <input
                       type="file"
                       accept="image/*"
@@ -373,9 +477,227 @@ export default function SettingsPage() {
                 </div>
               </div>
             </div>
-            <button onClick={saveStore} disabled={saving} className="btn-brand inline-flex items-center gap-2">
-              {saving ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Save size={16} />}
+            <button onClick={saveStore} disabled={storeSaving} className="btn-brand inline-flex items-center gap-2">
+              {storeSaving ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Save size={16} />}
               حفظ إعدادات المتجر
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'invoice' && (
+        <div className="space-y-4">
+          <div className="card space-y-5 p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-gray-900 dark:text-white">بيانات الفاتورة</h3>
+                <p className="mt-1 text-sm text-gray-400">هذا القسم مستقل عن طرق الدفع والطابعة، ويخص شكل الفاتورة المطبوعة فقط.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInvoiceForm((current) => ({ ...current, showTaxNumber: !current.showTaxNumber }))}
+                  className={`rounded-2xl border px-4 py-2 text-sm font-semibold transition-all ${
+                    invoiceForm.showTaxNumber
+                      ? 'border-brand-500 bg-brand-50 text-brand-600 dark:bg-brand-950'
+                      : 'border-gray-200 text-gray-600 dark:border-gray-800'
+                  }`}
+                >
+                  {invoiceForm.showTaxNumber ? 'إخفاء الرقم الضريبي' : 'إظهار الرقم الضريبي'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInvoiceForm((current) => ({ ...current, showLogo: !current.showLogo }))}
+                  className={`rounded-2xl border px-4 py-2 text-sm font-semibold transition-all ${
+                    invoiceForm.showLogo
+                      ? 'border-brand-500 bg-brand-50 text-brand-600 dark:bg-brand-950'
+                      : 'border-gray-200 text-gray-600 dark:border-gray-800'
+                  }`}
+                >
+                  {invoiceForm.showLogo ? 'إخفاء الشعار' : 'إظهار الشعار'}
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-gray-900">
+                    {storeForm.logo ? (
+                      <img src={storeForm.logo} alt="شعار الفاتورة" className="h-full w-full object-contain" />
+                    ) : (
+                      <img src="/logo-mark.png" alt="الشعار الافتراضي" className="h-full w-full object-contain" />
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-gray-900 dark:text-white">شعار الفاتورة</p>
+                    <p className="mt-1 text-xs text-gray-400">يظهر في الطباعة والإيصال الرسمي.</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <label className="btn-secondary inline-flex cursor-pointer items-center gap-2">
+                    <Upload size={16} />
+                    رفع شعار
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(event) => {
+                        handleLogoUpload(event.target.files?.[0]);
+                        event.currentTarget.value = '';
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setStoreForm((current) => ({ ...current, logo: '' }))}
+                    className="btn-secondary inline-flex items-center gap-2"
+                  >
+                    <RotateCcw size={16} />
+                    الافتراضي
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="label">عنوان الفاتورة بالعربية</label>
+                <input
+                  className="input"
+                  value={invoiceForm.addressAr}
+                  onChange={(event) => setInvoiceForm((current) => ({ ...current, addressAr: event.target.value }))}
+                  placeholder="العنوان كما يظهر بالعربية"
+                />
+              </div>
+              <div>
+                <label className="label">عنوان الفاتورة (بالإنجليزية)</label>
+                <input
+                  className="input"
+                  value={invoiceForm.address}
+                  onChange={(event) => setInvoiceForm((current) => ({ ...current, address: event.target.value }))}
+                  dir="ltr"
+                  placeholder="العنوان الذي يظهر في الفاتورة"
+                />
+              </div>
+              <div>
+                <label className="label">نص أسفل الفاتورة بالعربية</label>
+                <input
+                  className="input"
+                  value={invoiceForm.footerNoteAr}
+                  onChange={(event) => setInvoiceForm((current) => ({ ...current, footerNoteAr: event.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="label">نص أسفل الفاتورة (بالإنجليزية)</label>
+                <input
+                  className="input"
+                  value={invoiceForm.footerNote}
+                  onChange={(event) => setInvoiceForm((current) => ({ ...current, footerNote: event.target.value }))}
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="label">الرقم الضريبي</label>
+                <input
+                  className="input"
+                  value={invoiceForm.taxNumber}
+                  onChange={(event) => setInvoiceForm((current) => ({ ...current, taxNumber: event.target.value }))}
+                  dir="ltr"
+                />
+              </div>
+            </div>
+
+            <button onClick={saveInvoiceSettings} disabled={invoiceSaving} className="btn-brand inline-flex items-center gap-2">
+              {invoiceSaving ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Save size={16} />}
+              حفظ بيانات الفاتورة
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'payment' && (
+        <div className="space-y-4">
+          <div className="card space-y-5 p-5">
+            <div>
+              <h3 className="font-bold text-gray-900 dark:text-white">طرق الدفع</h3>
+              <p className="mt-1 text-sm text-gray-400">هذا القسم مستقل عن الفاتورة والطابعة، ويخص بيانات التحويل والـ QR فقط.</p>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="label">اسم استلام التحويل</label>
+                <input
+                  className="input"
+                  value={paymentForm.paymentName}
+                  onChange={(event) => setPaymentForm((current) => ({ ...current, paymentName: event.target.value }))}
+                  placeholder="Mar Kode"
+                />
+              </div>
+              <div>
+                <label className="label">رقم استلام التحويل</label>
+                <input
+                  className="input"
+                  value={paymentForm.paymentPhone}
+                  onChange={(event) => setPaymentForm((current) => ({ ...current, paymentPhone: event.target.value }))}
+                  dir="ltr"
+                  placeholder="010..."
+                />
+              </div>
+              <div>
+                <label className="label">البريد الداخلي للتحويل</label>
+                <input
+                  className="input"
+                  value={paymentForm.paymentEmail}
+                  onChange={(event) => setPaymentForm((current) => ({ ...current, paymentEmail: event.target.value }))}
+                  dir="ltr"
+                  placeholder="يُحفظ للإدارة فقط"
+                />
+              </div>
+              <div>
+                <label className="label">QR الأول - الاسم</label>
+                <input
+                  className="input"
+                  value={paymentForm.qrOneLabel}
+                  onChange={(event) => setPaymentForm((current) => ({ ...current, qrOneLabel: event.target.value }))}
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="label">QR الأول - المحتوى</label>
+                <input
+                  className="input"
+                  value={paymentForm.qrOneValue}
+                  onChange={(event) => setPaymentForm((current) => ({ ...current, qrOneValue: event.target.value }))}
+                  dir="ltr"
+                  placeholder="https://..."
+                />
+              </div>
+              <div>
+                <label className="label">QR الثاني - الاسم</label>
+                <input
+                  className="input"
+                  value={paymentForm.qrTwoLabel}
+                  onChange={(event) => setPaymentForm((current) => ({ ...current, qrTwoLabel: event.target.value }))}
+                  dir="ltr"
+                />
+              </div>
+              <div>
+                <label className="label">QR الثاني - المحتوى</label>
+                <input
+                  className="input"
+                  value={paymentForm.qrTwoValue}
+                  onChange={(event) => setPaymentForm((current) => ({ ...current, qrTwoValue: event.target.value }))}
+                  dir="ltr"
+                  placeholder="https://..."
+                />
+              </div>
+            </div>
+
+            <button onClick={savePaymentSettings} disabled={paymentSaving} className="btn-brand inline-flex items-center gap-2">
+              {paymentSaving ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Save size={16} />}
+              حفظ بيانات الدفع
             </button>
           </div>
         </div>
@@ -410,9 +732,9 @@ export default function SettingsPage() {
               <label className="label">نوع الاتصال</label>
               <div className="grid gap-2 sm:grid-cols-3">
                 {[
-                  { id: 'usb', label: 'USB', desc: 'WebUSB مباشر', icon: Usb },
-                  { id: 'bluetooth', label: 'Bluetooth', desc: 'Web Bluetooth', icon: Bluetooth },
-                  { id: 'network', label: 'Network', desc: 'HTTP bridge', icon: PlugZap },
+                  { id: 'usb', label: 'USB', desc: 'اتصال مباشر عبر USB', icon: Usb },
+                  { id: 'bluetooth', label: 'بلوتوث', desc: 'اتصال لاسلكي بالبلوتوث', icon: Bluetooth },
+                  { id: 'network', label: 'شبكة محلية', desc: 'اتصال عبر جسر HTTP', icon: PlugZap },
                 ].map((option) => {
                   const Icon = option.icon;
                   const selected = cashierPrinter.connectionType === option.id;
@@ -444,11 +766,11 @@ export default function SettingsPage() {
                   className="input"
                   value={cashierPrinter.deviceName}
                   onChange={(event) => updatePrinter({ deviceName: event.target.value })}
-                  placeholder="Cashier printer"
+                  placeholder="طابعة الكاشير"
                 />
               </div>
               <div>
-                <label className="label">Device ID / Address</label>
+                <label className="label">معرّف الجهاز أو عنوانه</label>
                 <input
                   className="input"
                   value={cashierPrinter.deviceId || cashierPrinter.deviceAddress}
@@ -472,7 +794,7 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="label">Port</label>
+                  <label className="label">المنفذ (Port)</label>
                   <input
                     className="input"
                     type="number"
@@ -606,7 +928,7 @@ export default function SettingsPage() {
           <div className="grid grid-cols-2 gap-3">
             {[
               { id: 'ar', label: 'عربي' },
-              { id: 'en', label: 'English' },
+              { id: 'en', label: 'الإنجليزية' },
             ].map((lang) => (
               <button
                 key={lang.id}

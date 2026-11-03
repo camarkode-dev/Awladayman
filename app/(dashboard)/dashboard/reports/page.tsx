@@ -9,7 +9,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend,
 } from 'recharts';
-import { TrendingUp, DollarSign, ShoppingCart, Percent, Package, RefreshCw, FileDown } from 'lucide-react';
+import { TrendingUp, DollarSign, ShoppingCart, Percent, Package, RefreshCw, FileDown, ClipboardList } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import dayjs from 'dayjs';
 
@@ -280,6 +280,36 @@ export default function ReportsPage() {
                         : formatCurrency(stat.value, cur)}
                   </p>
               }
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {[
+          { label: 'طلبات التطبيق', value: profit?.summary?.shopOrdersCount || 0, sub: `${profit?.summary?.shopOrdersApprovedCount || 0} مقبولة`, icon: ClipboardList, color: 'text-orange-500', bg: 'bg-orange-50 dark:bg-orange-950', raw: true },
+          { label: 'إيراد الطلبات', value: profit?.summary?.shopOrdersRevenue || 0, sub: 'الطلبات المقبولة فقط', icon: DollarSign, color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-950' },
+          { label: 'خصومات/ضرائب الطلبات', value: profit?.summary?.shopOrdersDiscount || 0, sub: formatCurrency(profit?.summary?.shopOrdersTax || 0, cur), icon: Package, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-950' },
+        ].map((stat) => {
+          const Icon = stat.icon;
+          return (
+            <div key={stat.label} className="card p-4">
+              <div className="flex items-center gap-3 mb-3">
+                <div className={cn('w-10 h-10 rounded-2xl flex items-center justify-center', stat.bg)}>
+                  <Icon size={18} className={stat.color} />
+                </div>
+                <span className="text-sm text-gray-500">{stat.label}</span>
+              </div>
+              {loading ? (
+                <div className="h-7 w-24 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
+              ) : (
+                <>
+                  <p className={cn('text-2xl font-black', stat.color)}>
+                    {(stat as any).raw ? stat.value.toLocaleString('ar-EG') : formatCurrency(stat.value, cur)}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-400">{stat.sub}</p>
+                </>
+              )}
             </div>
           );
         })}

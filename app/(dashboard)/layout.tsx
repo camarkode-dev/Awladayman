@@ -25,7 +25,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   // Redirect if not authenticated after initialization
   useEffect(() => {
-    if (!isInitialized || user || authIssue === 'unavailable') return;
+    if (!isInitialized || authIssue === 'unavailable') return;
+    if (user?.isActive && user.role !== 'CUSTOMER') return;
+    if (user?.role === 'CUSTOMER') { router.replace('/'); return; }
     router.replace(needsSetup ? '/register' : '/login');
   }, [authIssue, isInitialized, needsSetup, router, user]);
 
@@ -79,7 +81,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (!isInitialized) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <div className="flex min-h-dvh items-center justify-center bg-gray-50 dark:bg-gray-950">
         <div className="w-8 h-8 border-3 border-brand-500 border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -89,14 +91,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return <AuthUnavailableState onRetry={() => initialize(true)} />;
   }
 
-  if (!user) return null;
+  if (!user || user.role === 'CUSTOMER' || !user.isActive) return null;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-950">
+    <div className="flex h-dvh min-h-0 overflow-hidden bg-gray-50 dark:bg-gray-950">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <Header onMenuClick={() => setSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain p-4 lg:p-6 touch-pan-y">
           {children}
         </main>
       </div>

@@ -82,6 +82,15 @@ model InvoiceSettings {
   logoUrl       String?
   footerNote    String?
   footerNoteAr  String?
+  address       String?
+  addressAr     String?
+  paymentName   String?
+  paymentPhone  String?
+  paymentEmail  String?
+  qrOneLabel    String?
+  qrOneValue    String?
+  qrTwoLabel    String?
+  qrTwoValue    String?
   showTaxNumber Boolean @default(false)
   taxNumber     String?
   showLogo      Boolean @default(true)
@@ -109,6 +118,7 @@ model User {
   creditPayments CreditPayment[]
   customerTransactions CustomerTransaction[]
   shopOrdersReviewed ShopOrder[] @relation("ShopOrderReviewer")
+  notificationCampaigns NotificationCampaign[]
   transfersMade StockTransfer[]
   branch        Branch?         @relation(fields: [branchId], references: [id])
   tenant        Tenant?         @relation(fields: [tenantId], references: [id])
@@ -404,6 +414,29 @@ model Notification {
   @@index([createdAt])
 }
 
+model NotificationCampaign {
+  id               String                     @id @default(cuid())
+  kind             NotificationCampaignKind
+  title            String
+  titleAr          String?
+  message          String
+  messageAr        String?
+  code             String?
+  discountPercent  Float?
+  targetUrl        String?
+  isActive         Boolean                    @default(true)
+  startsAt         DateTime?
+  expiresAt        DateTime?
+  createdById      String
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+  createdBy        User                       @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([kind, isActive, createdAt])
+  @@index([code])
+  @@index([expiresAt])
+}
+
 model ShopOrder {
   id                        String              @id @default(cuid())
   orderNumber               String              @unique
@@ -413,6 +446,7 @@ model ShopOrder {
   customerName              String
   customerEmail             String
   customerPhone             String?
+  customerAddress           String?
   paymentMethod             ShopPaymentMethod   @default(CASH)
   status                    ShopOrderStatus     @default(PENDING_PAYMENT_REVIEW)
   paymentReviewStatus       PaymentReviewStatus @default(PENDING_PAYMENT_REVIEW)
@@ -421,6 +455,8 @@ model ShopOrder {
   installmentAmount         Float               @default(0)
   totalAfterInstallment     Float               @default(0)
   discountAmount            Float               @default(0)
+  promoCode                 String?
+  promoDiscountAmount       Float               @default(0)
   taxAmount                 Float               @default(0)
   totalAmount               Float
   notes                     String?
@@ -545,4 +581,10 @@ enum ShopPaymentMethod {
   INSTAPAY
   VODAFONE_CASH
   CREDIT
+}
+
+enum NotificationCampaignKind {
+  OFFER
+  PROMO_CODE
+  ANNOUNCEMENT
 }

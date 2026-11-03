@@ -21,6 +21,7 @@ import { thermalPrinter, type ReceiptData } from '@/lib/printing';
 import { cn, formatCurrency, summarizePaymentMethods } from '@/lib/utils';
 import { Logo } from '@/components/common/Logo';
 import { BarcodeScanner } from '@/components/pos/BarcodeScanner';
+import { ProductImage } from '@/components/shop/product-image';
 import { CartPanel } from '@/components/pos/CartPanel';
 import { PaymentModal } from '@/components/pos/PaymentModal';
 import { ReceiptModal } from '@/components/pos/ReceiptModal';
@@ -299,7 +300,12 @@ export default function POSPage() {
   const buildReceiptData = (sale: any, paidAmount?: number): ReceiptData => ({
     storeName: tenant?.name || '',
     storeNameAr: tenant?.nameAr || tenant?.name || 'أولاد أيمن للأدوات المنزلية',
-    logoUrl: tenant?.logo || '/logo-mark.png',
+    storeAddress: tenant?.invoiceSettings?.addressAr || tenant?.invoiceSettings?.address || undefined,
+    storePhone: tenant?.phone || tenant?.invoiceSettings?.paymentPhone || undefined,
+    logoUrl:
+      tenant?.invoiceSettings?.showLogo === false
+        ? undefined
+        : tenant?.invoiceSettings?.logoUrl || tenant?.logo || '/logo-mark.png',
     invoiceNumber: sale.invoiceNumber || sale.offlineId || '',
     date: sale.createdAt ? new Date(sale.createdAt).toLocaleString('ar-EG') : new Date().toLocaleString('ar-EG'),
     cashierName: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(),
@@ -333,9 +339,12 @@ export default function POSPage() {
         : undefined,
     currency,
     paperSize: cashierPrinter.paperWidth,
+    qrData: tenant?.invoiceSettings?.qrOneValue || 'https://markode.co',
+    secondaryQrData: tenant?.invoiceSettings?.qrTwoValue || undefined,
   });
 
   const handleCheckout = async (paidAmount: number, paymentNotes?: string) => {
+    if (posStore.isProcessing) return;
     if (!user?.id) {
       toast.error('بيانات المستخدم غير مكتملة. أعد تسجيل الدخول ثم حاول مرة أخرى.');
       return;
@@ -366,7 +375,7 @@ export default function POSPage() {
 
   if (!user?.id) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <div className="min-h-dvh flex items-center justify-center overflow-y-auto bg-gray-50 dark:bg-gray-950 touch-pan-y">
         <div className="text-center">
           <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-brand-200 border-t-brand-500" />
           <p className="text-sm font-medium text-gray-500">جاري تجهيز بيانات نقطة البيع...</p>
@@ -376,8 +385,8 @@ export default function POSPage() {
   }
 
   return (
-    <div className="h-screen flex flex-col lg:flex-row overflow-hidden">
-      <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-gray-900">
+    <div className="min-h-dvh flex flex-col lg:flex-row overflow-y-auto overscroll-contain bg-white dark:bg-gray-900 touch-pan-y">
+      <div className="flex-1 flex flex-col min-h-dvh overflow-hidden bg-white dark:bg-gray-900">
         <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
           <Logo size="xs" variant="horizontal" />
 
@@ -506,16 +515,7 @@ export default function POSPage() {
                     )}
 
                     <div className="relative h-24 bg-gray-50 dark:bg-gray-800">
-                      {product.image ? (
-                        <img src={product.image} alt={productLabel} className="h-full w-full object-cover" />
-                      ) : (
-                        <div
-                          className="flex h-full w-full items-center justify-center"
-                          style={{ background: `${categoryColor}18` }}
-                        >
-                          <Package size={32} style={{ color: categoryColor }} />
-                        </div>
-                      )}
+                      <ProductImage src={product.image} alt={productLabel} className="h-full w-full object-cover" />
 
                       <span
                         className={cn(
@@ -559,10 +559,10 @@ export default function POSPage() {
         </div>
 
         <div className="flex gap-4 overflow-x-auto border-t border-gray-100 bg-gray-50 px-4 py-2 text-xs text-gray-400 dark:border-gray-800 dark:bg-gray-900">
-          <span>F2 = ماسح باركود</span>
-          <span>F5 = تحديث المنتجات</span>
-          <span>F10 = إنهاء الدفع</span>
-          <span>Esc = إلغاء سريع</span>
+          <span>مفتاح F2: فتح ماسح الباركود</span>
+          <span>مفتاح F5: تحديث المنتجات</span>
+          <span>مفتاح F10: إنهاء الدفع</span>
+          <span>مفتاح Esc: إلغاء سريع</span>
         </div>
       </div>
 

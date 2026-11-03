@@ -5,6 +5,7 @@ import { resolveAppCurrency } from '@/lib/currency';
 import { cn, formatCurrency } from '@/lib/utils';
 import { Plus, Search, Package, Edit2, Trash2, AlertTriangle, ScanLine, Upload, X } from 'lucide-react';
 import { BarcodeScanner } from '@/components/pos/BarcodeScanner';
+import { ProductImage } from '@/components/shop/product-image';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore } from '@/stores/settings.store';
@@ -271,7 +272,7 @@ export default function ProductsPage() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="min-w-[640px] w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
               <tr>
                 <th className="text-start px-4 py-3 font-semibold text-gray-600 dark:text-gray-400">المنتج</th>
@@ -304,11 +305,7 @@ export default function ProductsPage() {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <div className="w-11 h-11 overflow-hidden rounded-xl bg-brand-50 dark:bg-brand-950 flex items-center justify-center text-brand-500">
-                            {product.image ? (
-                              <img src={product.image} alt={product.nameAr || product.name} className="h-full w-full object-cover" />
-                            ) : (
-                              <Package size={16} />
-                            )}
+                            <ProductImage src={product.image} alt={product.nameAr || product.name} className="h-full w-full object-cover" />
                           </div>
                           <div>
                             <p className="font-semibold text-gray-900 dark:text-white">{product.nameAr || product.name}</p>
@@ -362,8 +359,8 @@ export default function ProductsPage() {
       )}
 
       {showForm && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto border border-gray-100 dark:border-gray-800">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-start justify-center overflow-y-auto p-4 touch-pan-y">
+          <div className="my-4 max-h-[calc(100dvh-2rem)] bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-lg overflow-y-auto border border-gray-100 dark:border-gray-800 touch-pan-y">
             <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800 sticky top-0 bg-white dark:bg-gray-900">
               <h3 className="font-bold text-gray-900 dark:text-white">{editing ? 'تعديل منتج' : 'إضافة منتج جديد'}</h3>
               <button onClick={() => { setShowForm(false); resetForm(); }} className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800">✕</button>
@@ -374,11 +371,7 @@ export default function ProductsPage() {
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-4">
                     <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl bg-white text-brand-500 dark:bg-gray-800">
-                      {form.image ? (
-                        <img src={form.image} alt="صورة المنتج" className="h-full w-full object-cover" />
-                      ) : (
-                        <Package size={30} />
-                      )}
+                      <ProductImage src={form.image} alt="صورة المنتج" className="h-full w-full object-cover" />
                     </div>
                     <div>
                       <p className="text-sm font-bold text-gray-900 dark:text-white">صورة المنتج</p>

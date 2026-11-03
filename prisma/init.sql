@@ -148,8 +148,10 @@ CREATE TABLE "Customer" (
     "email" TEXT,
     "phone" TEXT,
     "address" TEXT,
+    "notes" TEXT,
     "loyaltyPoints" INTEGER NOT NULL DEFAULT 0,
     "totalSpent" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "accountBalance" DOUBLE PRECISION NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 

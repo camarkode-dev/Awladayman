@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthUser, ok, created, unauthorized, forbidden, handleError, audit } from '@/lib/api-utils';
 import { productSchema } from '@/lib/validations';
+import { notifyAllActiveUsers } from '@/lib/notifications';
 
 export async function GET(req: NextRequest) {
   const { dbUser } = await getAuthUser();
@@ -81,6 +82,20 @@ export async function POST(req: NextRequest) {
     });
 
     await audit(dbUser.id, 'CREATE', 'product', product.id, { name: product.name });
+    await notifyAllActiveUsers({
+      type: 'INFO',
+      title: 'New product added',
+      titleAr: 'تمت إضافة منتج جديد',
+      message: `Product ${product.name} was added`,
+      messageAr: `تمت إضافة المنتج ${product.nameAr || product.name}`,
+      data: {
+        entity: 'product',
+        entityId: product.id,
+        action: 'CREATE',
+        name: product.name,
+        nameAr: product.nameAr,
+      },
+    });
     return created(product);
   } catch (e) {
     return handleError(e);

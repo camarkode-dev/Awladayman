@@ -150,7 +150,7 @@ export default function UsersPage() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <table className="min-w-[640px] w-full">
             <thead>
               <tr className="border-b border-gray-100 dark:border-gray-800 text-xs text-gray-400 uppercase">
                 <th className="text-start p-4 font-semibold">المستخدم</th>
@@ -254,8 +254,8 @@ export default function UsersPage() {
       </div>
 
       {showForm && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-md border border-gray-100 dark:border-gray-800">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-start justify-center overflow-y-auto p-4 touch-pan-y">
+          <div className="my-4 max-h-[calc(100dvh-2rem)] bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-md border border-gray-100 dark:border-gray-800 touch-pan-y overflow-hidden flex flex-col">
             <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
               <h3 className="font-bold flex items-center gap-2">
                 <Shield size={18} className="text-brand-500" />

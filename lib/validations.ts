@@ -190,6 +190,25 @@ export const tenantSettingsSchema = z.object({
   currency: z.string().min(3).max(3).default('EGP'),
   taxRate: z.number().min(0).max(100).default(0),
   country: z.string().optional(),
+  invoiceSettings: z
+    .object({
+      logoUrl: z.string().max(1_500_000).optional().nullable(),
+      footerNote: z.string().optional().nullable(),
+      footerNoteAr: z.string().optional().nullable(),
+      address: z.string().optional().nullable(),
+      addressAr: z.string().optional().nullable(),
+      paymentName: z.string().optional().nullable(),
+      paymentPhone: z.string().optional().nullable(),
+      paymentEmail: z.string().optional().nullable(),
+      qrOneLabel: z.string().optional().nullable(),
+      qrOneValue: z.string().optional().nullable(),
+      qrTwoLabel: z.string().optional().nullable(),
+      qrTwoValue: z.string().optional().nullable(),
+      taxNumber: z.string().optional().nullable(),
+      showTaxNumber: z.boolean().optional(),
+      showLogo: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 export const shopCartItemSchema = z.object({
@@ -198,12 +217,15 @@ export const shopCartItemSchema = z.object({
 });
 
 export const shopCheckoutSchema = z.object({
+  clientRequestId: z.string().min(8).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   customerName: z.string().min(2),
   customerEmail: z.string().email(),
   customerPhone: optionalTrimmedString,
+  customerAddress: z.string().min(3),
   branchId: optionalTrimmedString,
   paymentMethod: z.enum(['CASH', 'INSTAPAY', 'VODAFONE_CASH']),
   installmentPercentage: z.number().min(0).max(100).default(0),
+  promoCode: optionalTrimmedString,
   items: z.array(shopCartItemSchema).min(1),
   notes: optionalTrimmedString,
 });

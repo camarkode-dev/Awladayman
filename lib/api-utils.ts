@@ -30,6 +30,21 @@ export function isDatabaseUnavailableError(error: unknown) {
   );
 }
 
+export function isMissingDatabaseTableError(error: unknown, tableName?: string) {
+  if (!error || typeof error !== 'object') return false;
+
+  const prismaError = error as { code?: string; message?: string };
+  const message = prismaError.message || '';
+  const tableHint = tableName ? message.includes(`public.${tableName}`) || message.includes(`"${tableName}"`) : true;
+
+  return (
+    tableHint &&
+    (prismaError.code === 'P2021' ||
+      message.includes('does not exist in the current database') ||
+      message.includes('relation') && message.includes('does not exist'))
+  );
+}
+
 export async function getAuthUser(minRole?: UserRole): Promise<AuthLookupResult> {
   const supabase = await createClient();
   const {
@@ -54,6 +69,26 @@ export async function getAuthUser(minRole?: UserRole): Promise<AuthLookupResult>
             currency: true,
             taxRate: true,
             logo: true,
+            invoiceSettings: {
+              select: {
+                id: true,
+                logoUrl: true,
+                footerNote: true,
+                footerNoteAr: true,
+                address: true,
+                addressAr: true,
+                paymentName: true,
+                paymentPhone: true,
+                paymentEmail: true,
+                qrOneLabel: true,
+                qrOneValue: true,
+                qrTwoLabel: true,
+                qrTwoValue: true,
+                showTaxNumber: true,
+                taxNumber: true,
+                showLogo: true,
+              },
+            },
           },
         },
       },

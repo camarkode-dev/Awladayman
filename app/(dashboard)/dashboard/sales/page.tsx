@@ -214,7 +214,7 @@ export default function SalesPage() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="min-w-[740px] w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
               <tr>
                 <th className="text-start px-4 py-3 font-semibold text-gray-600 dark:text-gray-400">رقم الفاتورة</th>
@@ -322,8 +322,8 @@ export default function SalesPage() {
 
       {/* Sale detail modal */}
       {selected && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" onClick={() => setSelected(null)}>
-          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-md max-h-[85vh] overflow-y-auto border border-gray-100 dark:border-gray-800" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-start justify-center overflow-y-auto p-4 touch-pan-y" onClick={() => setSelected(null)}>
+          <div className="my-4 max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-md border border-gray-100 dark:border-gray-800" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
               <div>
                 <h3 className="font-bold">فاتورة: {selected.invoiceNumber}</h3>
@@ -427,8 +427,8 @@ export default function SalesPage() {
 
       {/* Refund modal */}
       {refundSale && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-sm border border-gray-100 dark:border-gray-800">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-start justify-center overflow-y-auto p-4 touch-pan-y">
+          <div className="my-4 bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-sm border border-gray-100 dark:border-gray-800 touch-pan-y">
             <div className="flex items-center justify-between p-5 border-b border-red-100 dark:border-red-900 bg-red-50 dark:bg-red-950 rounded-t-3xl">
               <div className="flex items-center gap-2">
                 <AlertTriangle size={18} className="text-red-500" />
@@ -494,8 +494,8 @@ export default function SalesPage() {
 
       {/* Add payment modal */}
       {paymentSale && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-sm border border-gray-100 dark:border-gray-800">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-start justify-center overflow-y-auto p-4 touch-pan-y">
+          <div className="my-4 bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-sm border border-gray-100 dark:border-gray-800 touch-pan-y">
             <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
               <div>
                 <h3 className="font-bold">إضافة دفعة</h3>
@@ -559,8 +559,8 @@ export default function SalesPage() {
       )}
 
       {receiptImage && (
-        <div className="fixed inset-0 bg-black/70 z-[60] flex items-center justify-center p-4" onClick={() => setReceiptImage(null)}>
-          <div className="w-full max-w-lg rounded-3xl border border-gray-100 bg-white p-4 shadow-2xl dark:border-gray-800 dark:bg-gray-900" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/70 z-[60] flex items-start justify-center overflow-y-auto p-4 touch-pan-y" onClick={() => setReceiptImage(null)}>
+          <div className="my-4 w-full max-w-lg rounded-3xl border border-gray-100 bg-white p-4 shadow-2xl dark:border-gray-800 dark:bg-gray-900" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
               <h3 className="font-bold text-gray-900 dark:text-white">إيصال الدفع المرفوع</h3>
               <button onClick={() => setReceiptImage(null)} className="rounded-xl p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800">

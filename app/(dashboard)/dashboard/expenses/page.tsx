@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { expensesApi } from '@/lib/api';
 import { resolveAppCurrency } from '@/lib/currency';
 import { formatCurrency } from '@/lib/utils';
@@ -36,6 +36,8 @@ export default function ExpensesPage() {
   const [expenses, setExpenses] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [search, setSearch] = useState('');
@@ -96,7 +98,10 @@ export default function ExpensesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || submitting) return;
     try {
+      submitLockRef.current = true;
+      setSubmitting(true);
       await expensesApi.create({
         title: form.title.trim(),
         amount: parseFloat(form.amount),
@@ -110,6 +115,9 @@ export default function ExpensesPage() {
       await load();
     } catch (error: any) {
       toast.error(error?.message || 'تعذر حفظ المصروف');
+    } finally {
+      submitLockRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -181,13 +189,15 @@ export default function ExpensesPage() {
 
       {loading ? (
         <div className="card overflow-hidden">
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto overscroll-x-contain">
+          <table className="min-w-[520px] w-full text-sm">
             <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
               {Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i}>{Array.from({ length: 4 }).map((_, j) => <td key={j} className="px-4 py-3"><div className="h-4 bg-gray-100 dark:bg-gray-800 rounded animate-pulse" /></td>)}</tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       ) : grouped.length === 0 ? (
         <div className="card text-center py-16 text-gray-400">
@@ -215,7 +225,8 @@ export default function ExpensesPage() {
                 </button>
 
                 {!collapsed && (
-                  <table className="w-full text-sm">
+                  <div className="overflow-x-auto overscroll-x-contain">
+                  <table className="min-w-[620px] w-full text-sm">
                     <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
                       {items.map((expense: any) => (
                         <tr key={expense.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
@@ -244,6 +255,7 @@ export default function ExpensesPage() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
             );
@@ -252,11 +264,11 @@ export default function ExpensesPage() {
       )}
 
       {showForm && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-md border border-gray-100 dark:border-gray-800">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-start justify-center overflow-y-auto p-4 touch-pan-y">
+          <div className="my-4 max-h-[calc(100dvh-2rem)] bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-md border border-gray-100 dark:border-gray-800 touch-pan-y overflow-hidden flex flex-col">
             <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
               <h3 className="font-bold">إضافة مصروف</h3>
-              <button onClick={() => setShowForm(false)} className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800">✕</button>
+              <button onClick={() => !submitting && setShowForm(false)} className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800">✕</button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-3">
               <div><label className="label">البيان *</label><input className="input" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} required /></div>
@@ -277,8 +289,8 @@ export default function ExpensesPage() {
               </div>
               <div><label className="label">ملاحظات</label><input className="input" value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></div>
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-3 rounded-xl border border-gray-200 dark:border-gray-700 font-semibold">إلغاء</button>
-                <button type="submit" className="flex-1 btn-brand py-3">حفظ</button>
+                <button type="button" disabled={submitting} onClick={() => setShowForm(false)} className="flex-1 py-3 rounded-xl border border-gray-200 dark:border-gray-700 font-semibold disabled:opacity-60">إلغاء</button>
+                <button type="submit" disabled={submitting} className="flex-1 btn-brand py-3 disabled:opacity-60">{submitting ? 'جارٍ الحفظ...' : 'حفظ'}</button>
               </div>
             </form>
           </div>

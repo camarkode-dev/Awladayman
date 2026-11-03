@@ -1,9 +1,11 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import { formatCurrency, formatDate, getPaymentMethodLabel, summarizePaymentMethods } from '@/lib/utils';
 import { Logo } from '@/components/common/Logo';
 import { X, Printer, Share2, ShoppingCart } from 'lucide-react';
+import { useScrollLock } from '@/components/common/use-scroll-lock';
 
 interface ReceiptModalProps {
   sale: any;
@@ -16,6 +18,40 @@ interface ReceiptModalProps {
 
 export function ReceiptModal({ sale, tenant, cashierName, currency, onClose, onPrint }: ReceiptModalProps) {
   const receiptRef = useRef<HTMLDivElement>(null);
+  const [qrOne, setQrOne] = useState('');
+  const [qrTwo, setQrTwo] = useState('');
+  useScrollLock({ enabled: true });
+
+  const invoiceSettings = tenant?.invoiceSettings;
+  const showLogo = invoiceSettings?.showLogo !== false;
+  const storePhone = invoiceSettings?.paymentPhone || tenant?.phone || '';
+  const qrOneValue = invoiceSettings?.qrOneValue || '';
+  const qrTwoValue = invoiceSettings?.qrTwoValue || '';
+  const addressValue = invoiceSettings?.addressAr || invoiceSettings?.address || '';
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const [first, second] = await Promise.all([
+          qrOneValue ? QRCode.toDataURL(qrOneValue, { margin: 1, width: 180 }) : Promise.resolve(''),
+          qrTwoValue ? QRCode.toDataURL(qrTwoValue, { margin: 1, width: 180 }) : Promise.resolve(''),
+        ]);
+        if (!active) return;
+        setQrOne(first);
+        setQrTwo(second);
+      } catch {
+        if (active) {
+          setQrOne('');
+          setQrTwo('');
+        }
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [qrOneValue, qrTwoValue]);
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -35,8 +71,8 @@ export function ReceiptModal({ sale, tenant, cashierName, currency, onClose, onP
   const remainingAmount = sale.creditInvoice?.remainingAmount ?? Math.max(0, (sale.total || 0) - (sale.paidAmount || 0));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm touch-pan-y">
+      <div className="my-4 flex max-h-[calc(100dvh-2rem)] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 touch-pan-y">
         <div className="flex items-center justify-between border-b border-gray-100 p-4 dark:border-gray-800">
           <h2 className="font-bold text-gray-900 dark:text-white">تمت العملية ✓</h2>
           <div className="flex gap-2">
@@ -54,19 +90,21 @@ export function ReceiptModal({ sale, tenant, cashierName, currency, onClose, onP
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto touch-pan-y">
           <div ref={receiptRef} className="receipt p-5 font-mono text-xs" dir="rtl">
             <div className="mb-4 text-center">
               <div className="mb-2 flex justify-center">
-                {tenant?.logo ? (
-                  <img src={tenant.logo} alt="شعار المتجر" className="h-10 w-10 rounded-lg object-contain" />
-                ) : (
-                  <Logo size="sm" variant="icon" />
-                )}
+                {showLogo ? (
+                  tenant?.invoiceSettings?.logoUrl || tenant?.logo ? (
+                    <img src={tenant?.invoiceSettings?.logoUrl || tenant.logo} alt="شعار المتجر" className="h-10 w-10 rounded-lg object-contain" />
+                  ) : (
+                    <Logo size="sm" variant="icon" />
+                  )
+                ) : null}
               </div>
               <p className="font-black text-base">{tenant?.nameAr || tenant?.name || 'أولاد أيمن للأدوات المنزلية'}</p>
-              {tenant?.address && <p className="text-gray-500">{tenant.address}</p>}
-              {tenant?.phone && <p className="text-gray-500">هاتف: {tenant.phone}</p>}
+              {addressValue && <p className="text-gray-500">{addressValue}</p>}
+              {storePhone && <p className="text-gray-500">هاتف: {storePhone}</p>}
             </div>
 
             <div className="my-3 border-t border-dashed border-gray-300" />
@@ -112,6 +150,23 @@ export function ReceiptModal({ sale, tenant, cashierName, currency, onClose, onP
 
             <div className="my-3 border-t border-dashed border-gray-300" />
             <p className="text-center font-sans text-gray-400">شكرًا لتسوقكم معنا</p>
+
+            {(qrOne || qrTwo) && (
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                {qrOne && (
+                  <div className="rounded-2xl border border-gray-200 p-3 text-center dark:border-gray-800">
+                    <img src={qrOne} alt="QR 1" className="mx-auto h-28 w-28" />
+                    <p className="mt-2 text-[11px] font-semibold text-gray-500">{invoiceSettings?.qrOneLabel || 'QR 1'}</p>
+                  </div>
+                )}
+                {qrTwo && (
+                  <div className="rounded-2xl border border-gray-200 p-3 text-center dark:border-gray-800">
+                    <img src={qrTwo} alt="QR 2" className="mx-auto h-28 w-28" />
+                    <p className="mt-2 text-[11px] font-semibold text-gray-500">{invoiceSettings?.qrTwoLabel || 'QR 2'}</p>
+                  </div>
+                )}
+              </div>
+            )}
 
             {sale.offline && (
               <p className="mt-2 text-center text-xs text-amber-500">⚠ تم الحفظ offline — سيتم مزامنتها تلقائيًا</p>

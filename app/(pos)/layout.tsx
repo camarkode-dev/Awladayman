@@ -19,7 +19,7 @@ export default function POSLayout({ children }: { children: React.ReactNode }) {
 
   if (!isInitialized) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-100 dark:bg-gray-950">
+      <div className="flex min-h-dvh items-center justify-center overflow-y-auto bg-gray-100 dark:bg-gray-950 touch-pan-y">
         <div className="w-8 h-8 border-[3px] border-brand-500 border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -30,5 +30,5 @@ export default function POSLayout({ children }: { children: React.ReactNode }) {
   }
 
   if (!user) return null;
-  return <div className="h-screen overflow-hidden bg-gray-100 dark:bg-gray-950">{children}</div>;
+  return <div className="min-h-dvh overflow-y-auto bg-gray-100 dark:bg-gray-950 touch-pan-y">{children}</div>;
 }

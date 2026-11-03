@@ -5,6 +5,7 @@ import { customersApi } from '@/lib/api';
 import { formatCurrency } from '@/lib/utils';
 import { Trash2, Plus, Minus, ShoppingCart, User, Percent, DollarSign, X, Search, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useScrollLock } from '@/components/common/use-scroll-lock';
 
 interface CartPanelProps {
   currency: string;
@@ -33,6 +34,8 @@ export function CartPanel({ currency, onCheckout, branchId, tenantId, isMobileOp
   const [customerLoading, setCustomerLoading] = useState(false);
   const customerInputRef = useRef<HTMLInputElement>(null);
   const customerSearchRef = useRef<HTMLDivElement>(null);
+
+  useScrollLock({ enabled: isMobileOpen });
 
   const searchCustomers = useCallback(async (query: string) => {
     if (!query.trim()) { setCustomerResults([]); return; }
@@ -307,7 +310,7 @@ export function CartPanel({ currency, onCheckout, branchId, tenantId, isMobileOp
 
       {/* Mobile: drawer overlay */}
       {isMobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
+        <div className="lg:hidden fixed inset-0 z-50 flex overscroll-contain">
           {/* Backdrop */}
           <div className="flex-1 bg-black/50" onClick={onMobileClose} />
           {/* Panel slides in from right */}

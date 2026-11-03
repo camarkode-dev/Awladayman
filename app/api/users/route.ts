@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getAuthUser, ok, created, unauthorized, forbidden, handleError, audit } from '@/lib/api-utils';
 import { createUserSchema } from '@/lib/validations';
+import { notifyAllActiveUsers } from '@/lib/notifications';
 
 export async function GET(req: NextRequest) {
   const { dbUser } = await getAuthUser('ADMIN');
@@ -60,6 +61,14 @@ export async function POST(req: NextRequest) {
     });
 
     await audit(dbUser.id, 'CREATE', 'user', user.id, { role: user.role, email: user.email });
+    await notifyAllActiveUsers({
+      type: 'INFO',
+      title: 'User added',
+      titleAr: 'تمت إضافة مستخدم',
+      message: `User ${user.firstName} ${user.lastName} was added`,
+      messageAr: `تمت إضافة المستخدم ${user.firstName} ${user.lastName}`,
+      data: { entity: 'user', entityId: user.id, action: 'CREATE', role: user.role, email: user.email },
+    });
     return created(user);
   } catch (e) {
     return handleError(e);

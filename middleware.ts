@@ -37,11 +37,20 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const isPublicPath =
+    pathname === '/' ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/register') ||
+    pathname === '/auth/callback' ||
     pathname.startsWith('/_next') ||
     pathname.startsWith('/icons') ||
     pathname.startsWith('/screenshots') ||
+    pathname.startsWith('/product') ||
+    pathname.startsWith('/orders') ||
+    pathname.startsWith('/notifications') ||
+    pathname.startsWith('/privacy') ||
+    pathname.startsWith('/terms') ||
+    pathname.startsWith('/returns') ||
+    pathname.startsWith('/contact') ||
     pathname === '/sw.js' ||
     pathname === '/manifest.json' ||
     pathname === '/manifest.webmanifest' ||

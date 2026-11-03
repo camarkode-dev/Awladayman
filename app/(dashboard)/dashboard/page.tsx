@@ -6,7 +6,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { TrendingUp, ShoppingBag, Users, Package, AlertTriangle, ArrowUpRight, ShoppingCart, Store } from 'lucide-react';
+import { TrendingUp, ShoppingBag, Users, Package, AlertTriangle, ArrowUpRight, ShoppingCart, Store, ClipboardList } from 'lucide-react';
 import Link from 'next/link';
 
 interface DashStats {
@@ -16,6 +16,11 @@ interface DashStats {
   totalCustomers: number;
   totalProducts: number;
   lowStockCount: number;
+  shopOrders?: {
+    today: { pending: number; reviewed: number; approved: number; revenue: number };
+    month: { pending: number; reviewed: number; approved: number; revenue: number };
+    year: { pending: number; reviewed: number; approved: number; revenue: number };
+  };
   recentSales: any[];
 }
 
@@ -133,6 +138,31 @@ export default function DashboardPage() {
         />
       </div>
 
+      {/* Shop orders quick stats */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <StatCard
+          label="طلبات التطبيق اليوم"
+          value={stats?.shopOrders?.today?.approved?.toLocaleString('ar-EG') || '0'}
+          sub={`${stats?.shopOrders?.today?.pending || 0} بانتظار المراجعة · ${stats?.shopOrders?.today?.reviewed || 0} تمت مراجعتها`}
+          icon={ClipboardList}
+          color="bg-orange-50 dark:bg-orange-950 text-orange-500"
+        />
+        <StatCard
+          label="إيراد طلبات التطبيق"
+          value={formatCurrency(stats?.shopOrders?.today?.revenue || 0, cur)}
+          sub="الطلبات المقبولة فقط"
+          icon={ShoppingCart}
+          color="bg-emerald-50 dark:bg-emerald-950 text-emerald-500"
+        />
+        <StatCard
+          label="طلبات التطبيق الشهر"
+          value={stats?.shopOrders?.month?.approved?.toLocaleString('ar-EG') || '0'}
+          sub={`${stats?.shopOrders?.month?.pending || 0} بانتظار المراجعة`}
+          icon={ClipboardList}
+          color="bg-blue-50 dark:bg-blue-950 text-blue-500"
+        />
+      </div>
+
       {/* Sales chart */}
       <div className="card p-5">
         <h3 className="font-bold text-gray-900 dark:text-white mb-4">المبيعات (آخر 30 يوماً)</h3>
@@ -178,7 +208,7 @@ export default function DashboardPage() {
                 <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">
                   {sale.customer?.name || 'عميل عام'}
                 </p>
-                <p className="text-xs text-gray-400">{sale.invoiceNumber}</p>
+                <p className="text-xs text-gray-400">{sale.type === 'shop_order' ? sale.orderNumber : sale.invoiceNumber}</p>
               </div>
               <div className="text-end">
                 <p className="text-sm font-bold text-gray-900 dark:text-white">{formatCurrency(sale.total, cur)}</p>

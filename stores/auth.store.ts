@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+﻿import { create } from 'zustand';
 import { createClient } from '@/lib/supabase/client';
 import { getCountryByCurrency, getRegionalConfig } from '@/lib/currency';
 import { useSettingsStore } from '@/stores/settings.store';
@@ -13,6 +13,24 @@ interface AuthTenant {
   currency?: string | null;
   taxRate?: number | null;
   logo?: string | null;
+  invoiceSettings?: {
+    id?: string;
+    logoUrl?: string | null;
+    footerNote?: string | null;
+    footerNoteAr?: string | null;
+    address?: string | null;
+    addressAr?: string | null;
+    paymentName?: string | null;
+    paymentPhone?: string | null;
+    paymentEmail?: string | null;
+    qrOneLabel?: string | null;
+    qrOneValue?: string | null;
+    qrTwoLabel?: string | null;
+    qrTwoValue?: string | null;
+    showTaxNumber?: boolean;
+    taxNumber?: string | null;
+    showLogo?: boolean;
+  } | null;
 }
 
 interface AuthUser {
@@ -20,10 +38,11 @@ interface AuthUser {
   email: string;
   firstName: string;
   lastName: string;
-  role: 'OWNER' | 'ADMIN' | 'CASHIER';
+  role: 'OWNER' | 'ADMIN' | 'CASHIER' | 'CUSTOMER';
   branchId?: string | null;
   avatarUrl?: string | null;
   isActive: boolean;
+  isStaff?: boolean;
   branch?: { id: string; name: string; nameAr?: string | null } | null;
   tenant?: AuthTenant | null;
   tenantId?: string | null;
@@ -41,6 +60,7 @@ interface AuthState {
   authIssue: 'none' | 'unavailable';
   initialize: (force?: boolean) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
+  registerCustomer: (data: { firstName: string; lastName: string; email: string; password: string }) => Promise<{ confirmationRequired: boolean }>;
   register: (data: any) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<RefreshUserStatus>;
@@ -114,17 +134,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (error) throw new Error(error.message);
 
       const status = await get().refreshUser();
-      if (status !== 'ok' || !get().user) {
-        await supabase.auth.signOut();
-        throw new Error(
-          status === 'unavailable'
-            ? 'تعذر الوصول إلى بيانات الحساب الآن. حاول مرة أخرى بعد قليل.'
-            : 'تعذر تحميل بيانات الحساب. تحقق من إعداد المستخدم في قاعدة البيانات.',
-        );
+      if (status === 'unavailable') { await supabase.auth.signOut(); throw new Error('Could not connect to the server. Please try again shortly.'); }
+      if (!get().user) {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error('Could not load the account.');
+        const m = user.user_metadata || {}; const n = String(m.full_name || m.name || '').trim().split(/\s+/);
+        set({ user: { id: user.id, email: user.email || email, firstName: m.first_name || n[0] || '', lastName: m.last_name || n.slice(1).join(' '), role: 'CUSTOMER', isActive: true, isStaff: false, avatarUrl: m.avatar_url || null }, tenant: null, authIssue: 'none', needsSetup: false, isInitialized: true });
       }
-    } finally {
-      set({ isLoading: false });
-    }
+    } finally { set({ isLoading: false }); }
+  },
+
+  registerCustomer: async ({ firstName, lastName, email, password }) => {
+    set({ isLoading: true });
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { first_name: firstName.trim(), last_name: lastName.trim(), full_name: firstName.trim() + ' ' + lastName.trim() }, emailRedirectTo: window.location.origin + '/auth/callback?next=%2F' } });
+      if (error) throw new Error(error.message);
+      if (data.session && data.user) set({ user: { id: data.user.id, email: data.user.email || email, firstName: firstName.trim(), lastName: lastName.trim(), role: 'CUSTOMER', isActive: true, isStaff: false }, tenant: null, authIssue: 'none', needsSetup: false, isInitialized: true });
+      return { confirmationRequired: !data.session };
+    } finally { set({ isLoading: false }); }
   },
 
   register: async (data) => {
@@ -159,10 +187,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const res = await fetch('/api/auth/me', { cache: 'no-store' });
 
       if (res.status === 401) {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const metadata = user.user_metadata || {};
+          const parts = String(metadata.full_name || metadata.name || '').trim().split(/\s+/);
+          set({ user: { id: user.id, email: user.email || '', firstName: metadata.first_name || parts[0] || '', lastName: metadata.last_name || parts.slice(1).join(' '), role: 'CUSTOMER', isActive: true, isStaff: false, avatarUrl: metadata.avatar_url || null }, tenant: null, authIssue: 'none', needsSetup: false });
+          return 'ok';
+        }
         set({ user: null, tenant: null, authIssue: 'none' });
         return 'unauthorized';
       }
-
       if (res.status === 503) {
         set({ authIssue: 'unavailable' });
         return 'unavailable';

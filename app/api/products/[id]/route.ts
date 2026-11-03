@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthUser, ok, unauthorized, forbidden, notFound, handleError, audit } from '@/lib/api-utils';
 import { productUpdateSchema } from '@/lib/validations';
+import { notifyAllActiveUsers } from '@/lib/notifications';
 
 type Params = { params: { id: string } };
 
@@ -30,6 +31,20 @@ export async function PUT(req: NextRequest, { params }: Params) {
   try {
     const body = productUpdateSchema.parse(await req.json());
     const { initialStock, branchId, minStock, ...data } = body as any;
+
+    const currentProduct = await prisma.product.findUnique({
+      where: { id: params.id },
+      select: {
+        id: true,
+        name: true,
+        nameAr: true,
+        price: true,
+        compareAtPrice: true,
+        discountPercent: true,
+        categoryId: true,
+      },
+    });
+    if (!currentProduct) return notFound('Product');
 
     const product = await prisma.$transaction(async (tx) => {
       const updatedProduct = await tx.product.update({
@@ -62,6 +77,35 @@ export async function PUT(req: NextRequest, { params }: Params) {
     });
 
     await audit(dbUser.id, 'UPDATE', 'product', product.id, data);
+
+    const changeParts: string[] = [];
+    if (typeof data.price === 'number' && data.price !== currentProduct.price) {
+      changeParts.push(`price ${currentProduct.price} -> ${data.price}`);
+    }
+    if (typeof data.compareAtPrice === 'number' && data.compareAtPrice !== currentProduct.compareAtPrice) {
+      changeParts.push(`compare at price ${currentProduct.compareAtPrice ?? '-'} -> ${data.compareAtPrice}`);
+    }
+    if (typeof data.discountPercent === 'number' && data.discountPercent !== currentProduct.discountPercent) {
+      changeParts.push(`discount ${currentProduct.discountPercent ?? 0}% -> ${data.discountPercent}%`);
+    }
+    if (data.categoryId && data.categoryId !== currentProduct.categoryId) {
+      changeParts.push('category changed');
+    }
+
+    await notifyAllActiveUsers({
+      type: 'SYSTEM',
+      title: 'Product updated',
+      titleAr: 'تم تعديل منتج',
+      message: `Product ${product.name} was updated`,
+      messageAr: `تم تعديل المنتج ${product.nameAr || product.name}${changeParts.length ? `: ${changeParts.join(', ')}` : ''}`,
+      data: {
+        entity: 'product',
+        entityId: product.id,
+        action: 'UPDATE',
+        changes: changeParts,
+      },
+    });
+
     return ok(product);
   } catch (e) {
     return handleError(e);
@@ -98,12 +142,38 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
         releasedBarcode: existingProduct?.barcode,
         releasedSku: existingProduct?.sku,
       });
-      return ok({ message: 'تم أرشفة المنتج (له سجل مبيعات لا يمكن حذفه نهائياً)' });
+      await notifyAllActiveUsers({
+        type: 'SYSTEM',
+        title: 'Product deleted',
+        titleAr: 'تم حذف منتج',
+        message: 'A product was deleted',
+        messageAr: 'تم حذف منتج من النظام',
+        data: {
+          entity: 'product',
+          entityId: params.id,
+          action: 'DELETE',
+          archived: true,
+        },
+      });
+      return ok({ message: 'Product archived because it has sales history.' });
     }
 
     await prisma.product.delete({ where: { id: params.id } });
     await audit(dbUser.id, 'DELETE', 'product', params.id, { archived: false });
-    return ok({ message: 'تم حذف المنتج نهائياً' });
+    await notifyAllActiveUsers({
+      type: 'SYSTEM',
+      title: 'Product deleted',
+      titleAr: 'تم حذف منتج',
+      message: 'A product was deleted',
+      messageAr: 'تم حذف منتج من النظام',
+      data: {
+        entity: 'product',
+        entityId: params.id,
+        action: 'DELETE',
+        archived: false,
+      },
+    });
+    return ok({ message: 'Product permanently deleted.' });
   } catch (e) {
     return handleError(e);
   }

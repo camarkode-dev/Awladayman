@@ -23,9 +23,33 @@ export function Header({ onMenuClick, title }: HeaderProps) {
   useEffect(() => { setMounted(true); }, []);
 
   useEffect(() => {
-    notificationsApi.unreadCount()
-      .then((res: any) => setUnread(res?.data?.count || res?.count || 0))
-      .catch(() => {});
+    let active = true;
+    const loadUnread = async () => {
+      try {
+        const res: any = await notificationsApi.unreadCount();
+        if (!active) return;
+        setUnread(res?.data?.unreadCount ?? res?.unreadCount ?? res?.data?.count ?? res?.count ?? 0);
+      } catch {
+        if (active) setUnread(0);
+      }
+    };
+
+    loadUnread();
+    const interval = window.setInterval(loadUnread, 15000);
+    const onFocus = () => loadUnread();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadUnread();
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   return (

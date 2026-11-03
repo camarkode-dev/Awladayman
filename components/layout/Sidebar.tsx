@@ -34,7 +34,7 @@ const navItems: NavItem[] = [
   { label: 'الفروع', href: '/dashboard/branches', icon: GitBranch, roles: ['OWNER', 'ADMIN'] },
   { label: 'المستخدمون', href: '/dashboard/users', icon: ShieldCheck, roles: ['OWNER', 'ADMIN'] },
   { label: 'التقارير', href: '/dashboard/reports', icon: TrendingUp, roles: ['OWNER', 'ADMIN'] },
-  { label: 'الإشعارات', href: '/dashboard/notifications', icon: Bell },
+  { label: 'إدارة الإشعارات', href: '/dashboard/notifications', icon: Bell },
   { label: 'الإعدادات', href: '/dashboard/settings', icon: Settings, roles: ['OWNER', 'ADMIN'] },
 ];
 

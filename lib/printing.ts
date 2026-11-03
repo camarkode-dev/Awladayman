@@ -25,6 +25,7 @@ export interface ReceiptData {
   customerPhone?: string;
   loyaltyPoints?: number;
   qrData?: string;
+  secondaryQrData?: string;
   footer?: string;
   paperSize?: '58mm' | '80mm';
   currency?: string;
@@ -388,10 +389,10 @@ export class ThermalPrinter {
       y += row.size ? Math.ceil(row.size * 1.35) : row.text.includes('--') ? smallLineHeight : lineHeight;
     }
 
-    return this.canvasToEscPos(canvas, data.qrData || 'https://markode.co');
+    return this.canvasToEscPos(canvas, data.qrData || 'https://markode.co', data.secondaryQrData);
   }
 
-  private canvasToEscPos(canvas: HTMLCanvasElement, qrData: string): Uint8Array {
+  private canvasToEscPos(canvas: HTMLCanvasElement, qrData: string, secondaryQrData?: string): Uint8Array {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('تعذر قراءة Canvas للطباعة.');
     const widthBytes = Math.ceil(canvas.width / 8);
@@ -419,6 +420,10 @@ export class ThermalPrinter {
 
     bytes.push(ESC, 0x61, 0x01);
     appendQr(bytes, qrData);
+    if (secondaryQrData) {
+      bytes.push(ESC, 0x64, 0x01);
+      appendQr(bytes, secondaryQrData);
+    }
     bytes.push(ESC, 0x64, 0x04, GS, 0x56, 0x41, 0x00);
     return new Uint8Array(bytes);
   }

@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthUser, ok, created, unauthorized, handleError } from '@/lib/api-utils';
 import { customerSchema } from '@/lib/validations';
+import { notifyAllActiveUsers } from '@/lib/notifications';
 
 export async function GET(req: NextRequest) {
   try {
@@ -44,6 +45,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = customerSchema.parse(await req.json());
     const customer = await prisma.customer.create({ data: body });
+    await notifyAllActiveUsers({
+      type: 'INFO',
+      title: 'Customer added',
+      titleAr: 'تمت إضافة عميل',
+      message: `Customer ${customer.name} was added`,
+      messageAr: `تمت إضافة العميل ${customer.nameAr || customer.name}`,
+      data: { entity: 'customer', entityId: customer.id, action: 'CREATE' },
+    });
     return created(customer);
   } catch (e) { return handleError(e); }
 }

@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/lib/utils';
 import { Chrome, Eye, EyeOff, Loader2, Lock, Mail, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useScrollLock } from '@/components/common/use-scroll-lock';
 
 type AuthModalProps = {
   open: boolean;
@@ -15,11 +16,15 @@ type AuthModalProps = {
 
 export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
   const { login, isLoading } = useAuthStore();
-  const [mode, setMode] = useState<'login' | 'google'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'google'>('login');
   const [email, setEmail] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useScrollLock({ enabled: open });
 
   if (!open) return null;
 
@@ -32,8 +37,13 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
     try {
       setBusy(true);
-      await login(email.trim(), password);
-      toast.success('تم تسجيل الدخول بنجاح');
+      if (mode === 'register') {
+        const result = await useAuthStore.getState().registerCustomer({ firstName, lastName, email: email.trim(), password });
+        toast.success(result.confirmationRequired ? 'Check your email to confirm your account.' : 'Account created and signed in.');
+      } else {
+        await login(email.trim(), password);
+        toast.success('Signed in successfully.');
+      }
       onSuccess?.();
       onClose();
     } catch (error: any) {
@@ -47,7 +57,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
     try {
       setBusy(true);
       const supabase = createClient();
-      const redirectTo = `${window.location.origin}/`;
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent('/')}`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo },
@@ -60,8 +70,13 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm touch-pan-y" onClick={onClose}>
+      <div
+        className="my-4 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900"
+        role="dialog"
+        aria-modal="true"
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800">
           <div>
             <h2 className="text-lg font-black text-gray-900 dark:text-white">تسجيل الدخول</h2>
@@ -73,7 +88,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
         </div>
 
         <div className="space-y-4 p-5">
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-gray-100 p-1 dark:bg-gray-800">
+          <div className="grid grid-cols-3 gap-2 rounded-2xl bg-gray-100 p-1 dark:bg-gray-800">
             <button
               type="button"
               onClick={() => setMode('login')}
@@ -84,6 +99,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
             >
               بريد وكلمة مرور
             </button>
+            <button type="button" onClick={() => setMode('register')} className={cn('rounded-xl px-2 py-2 text-xs font-semibold transition-colors', mode === 'register' ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-900 dark:text-white' : 'text-gray-500')}>إنشاء حساب</button>
             <button
               type="button"
               onClick={() => setMode('google')}
@@ -92,12 +108,13 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
                 mode === 'google' ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-900 dark:text-white' : 'text-gray-500',
               )}
             >
-              Google OAuth
+              Google
             </button>
           </div>
 
-          {mode === 'login' ? (
+          {mode !== 'google' ? (
             <form onSubmit={handleLogin} className="space-y-4">
+              {mode === 'register' && <div className="grid grid-cols-2 gap-3"><div><label className="label">الاسم الأول</label><input className="input" value={firstName} onChange={(event) => setFirstName(event.target.value)} required maxLength={80} autoComplete="given-name" /></div><div><label className="label">اسم العاءلة</label><input className="input" value={lastName} onChange={(event) => setLastName(event.target.value)} required maxLength={80} autoComplete="family-name" /></div></div>}
               <div>
                 <label className="label">البريد الإلكتروني</label>
                 <div className="relative">
@@ -121,6 +138,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
                     dir="ltr"
                     className="input pe-10"
                     value={password}
+                    minLength={mode === 'register' ? 8 : undefined}
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="••••••••"
                   />
@@ -155,7 +173,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
                 المتابعة باستخدام Google
               </button>
               <p className="text-xs leading-6 text-gray-500">
-                سيتم تحويلك إلى Google لإكمال التسجيل بأمان، ثم العودة مباشرة إلى المتجر.
+                سيتم تحويلك إلى Google لإكمال تسجيل الدخول بأمان، ثم العودة مباشرة إلى المتجر.
               </p>
             </div>
           )}

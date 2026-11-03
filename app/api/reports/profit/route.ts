@@ -33,6 +33,19 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
+  const [shopTotals, shopApproved] = await Promise.all([
+    prisma.shopOrder.aggregate({
+      where: { createdAt: { gte: from, lte: to }, ...(branchId ? { branchId } : {}) },
+      _count: true,
+      _sum: { totalAmount: true, discountAmount: true, promoDiscountAmount: true, taxAmount: true },
+    }),
+    prisma.shopOrder.aggregate({
+      where: { createdAt: { gte: from, lte: to }, status: 'APPROVED', ...(branchId ? { branchId } : {}) },
+      _count: true,
+      _sum: { totalAmount: true },
+    }),
+  ]);
+
   // Group by period
   const grouped = new Map<string, { period: string; revenue: number; profit: number; count: number; margin: number }>();
 
@@ -69,6 +82,11 @@ export async function GET(req: NextRequest) {
       tax: totals._sum.taxAmount || 0,
       salesCount: totals._count,
       profitMargin: Math.round(profitMargin * 100) / 100,
+      shopOrdersCount: shopTotals._count,
+      shopOrdersApprovedCount: shopApproved._count,
+      shopOrdersRevenue: shopApproved._sum.totalAmount || 0,
+      shopOrdersDiscount: (shopTotals._sum.discountAmount || 0) + (shopTotals._sum.promoDiscountAmount || 0),
+      shopOrdersTax: shopTotals._sum.taxAmount || 0,
     },
     chart: Array.from(grouped.values()),
     from: from.toISOString(),

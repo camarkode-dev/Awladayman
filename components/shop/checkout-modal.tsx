@@ -6,6 +6,8 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useShopStore, type ShopCartItem } from '@/stores/shop.store';
 import { CheckCircle2, Camera, Copy, CreditCard, Landmark, Loader2, Minus, Plus, Smartphone, Trash2, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useScrollLock } from '@/components/common/use-scroll-lock';
+import { ProductImage } from '@/components/shop/product-image';
 
 type PaymentMethod = 'CASH' | 'INSTAPAY' | 'VODAFONE_CASH';
 type TransferPaymentMethod = Exclude<PaymentMethod, 'CASH'>;
@@ -21,25 +23,24 @@ type CheckoutModalProps = {
   onClose: () => void;
   onSuccess?: (order: any) => void;
   currency: string;
+  shopSettings?: {
+    name?: string;
+    nameAr?: string | null;
+    phone?: string | null;
+    invoiceSettings?: {
+      paymentName?: string | null;
+      paymentPhone?: string | null;
+      paymentEmail?: string | null;
+      qrOneLabel?: string | null;
+      qrOneValue?: string | null;
+      qrTwoLabel?: string | null;
+      qrTwoValue?: string | null;
+    } | null;
+  };
 };
 
 const TRANSFER_METHODS: TransferPaymentMethod[] = ['INSTAPAY', 'VODAFONE_CASH'];
 const MAX_RECEIPT_TOTAL_BYTES = 4 * 1024 * 1024;
-
-const transferDetails = {
-  INSTAPAY: {
-    label: 'إنستاباي',
-    accountName: 'Mar Kode',
-    phone: '01090886364',
-    email: 'ca.markode@gmail.com',
-  },
-  VODAFONE_CASH: {
-    label: 'فودافون كاش',
-    accountName: 'Mar Kode',
-    phone: '01090886364',
-    email: 'ca.markode@gmail.com',
-  },
-} as const;
 
 function sanitizeFiles(files: FileList | File[]) {
   let totalSize = 0;
@@ -50,17 +51,27 @@ function sanitizeFiles(files: FileList | File[]) {
   });
 }
 
-export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutModalProps) {
+export function CheckoutModal({ open, onClose, onSuccess, currency, shopSettings }: CheckoutModalProps) {
   const { user } = useAuthStore();
   const { cart, updateQuantity, removeItem, clearCart } = useShopStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const submitLockRef = useRef(false);
+  const requestIdRef = useRef('');
   const [submitting, setSubmitting] = useState(false);
   const [customerName, setCustomerName] = useState(user ? `${user.firstName} ${user.lastName}`.trim() : '');
   const [customerEmail, setCustomerEmail] = useState(user?.email || '');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerAddress, setCustomerAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [receiptFiles, setReceiptFiles] = useState<ReceiptFileItem[]>([]);
+  const [promoCode, setPromoCode] = useState('');
+  const [promoStatus, setPromoStatus] = useState<'idle' | 'checking' | 'valid' | 'expired' | 'invalid'>('idle');
+  const [promoMessage, setPromoMessage] = useState('');
+  const [promoDiscountPercent, setPromoDiscountPercent] = useState(0);
+  const [promoExpiresAt, setPromoExpiresAt] = useState('');
+
+  useScrollLock({ enabled: open });
 
   const grossSubtotal = useMemo(
     () =>
@@ -83,7 +94,23 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
     [cart],
   );
   const baseTotal = Math.max(0, grossSubtotal - discountAmount + taxAmount);
-  const total = baseTotal;
+  const promoDiscountAmount = useMemo(
+    () => (promoStatus === 'valid' ? Math.max(0, ((grossSubtotal - discountAmount) * promoDiscountPercent) / 100) : 0),
+    [discountAmount, grossSubtotal, promoDiscountPercent, promoStatus],
+  );
+  const total = Math.max(0, baseTotal - promoDiscountAmount);
+  const transferDetails = {
+    INSTAPAY: {
+      label: 'إنستاباي',
+      accountName: shopSettings?.invoiceSettings?.paymentName || 'Mar Kode',
+      phone: shopSettings?.invoiceSettings?.paymentPhone || '01090886364',
+    },
+    VODAFONE_CASH: {
+      label: 'فودافون كاش',
+      accountName: shopSettings?.invoiceSettings?.paymentName || 'Mar Kode',
+      phone: shopSettings?.invoiceSettings?.paymentPhone || '01090886364',
+    },
+  } as const;
 
   useEffect(() => {
     if (!open) return;
@@ -94,21 +121,39 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
   }, [open, user]);
 
   useEffect(() => {
-    if (!open) {
-      receiptFiles.forEach((item) => URL.revokeObjectURL(item.previewUrl));
-      setReceiptFiles([]);
-      setNotes('');
-      setPaymentMethod('CASH');
+    if (open) {
+      if (!requestIdRef.current) {
+        requestIdRef.current = crypto.randomUUID();
+      }
+      return;
     }
-  }, [open, receiptFiles]);
+
+    setReceiptFiles((current) => {
+      current.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+      return [];
+    });
+    setNotes('');
+    setPaymentMethod('CASH');
+    setCustomerAddress('');
+    setPromoCode('');
+    setPromoStatus('idle');
+    setPromoMessage('');
+    setPromoDiscountPercent(0);
+    setPromoExpiresAt('');
+    requestIdRef.current = '';
+    submitLockRef.current = false;
+  }, [open]);
 
   const requiredTransfer = paymentMethod !== 'CASH';
   const transferMethod = requiredTransfer ? (paymentMethod as TransferPaymentMethod) : null;
+  const activeTransfer = transferMethod ? transferDetails[transferMethod] : null;
 
   const canSubmit =
     cart.length > 0 &&
     customerName.trim().length >= 2 &&
     customerEmail.trim().length > 3 &&
+    customerAddress.trim().length >= 3 &&
+    (!promoCode.trim() || promoStatus === 'valid') &&
     (!requiredTransfer || receiptFiles.length > 0);
 
   const handleFiles = (files: FileList | File[]) => {
@@ -144,23 +189,87 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
     }
   };
 
+  const handlePromoChange = (value: string) => {
+    setPromoCode(value);
+    setPromoStatus('idle');
+    setPromoMessage('');
+    setPromoDiscountPercent(0);
+    setPromoExpiresAt('');
+  };
+
+  const validatePromoCode = async () => {
+    const code = promoCode.trim();
+    if (!code) {
+      setPromoStatus('invalid');
+      setPromoMessage('اكتب كود الخصم أولاً');
+      return;
+    }
+
+    try {
+      setPromoStatus('checking');
+      const res = await fetch('/api/shop/discount-codes/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      const json = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        throw new Error(json?.error || 'تعذر التحقق من كود الخصم');
+      }
+
+      const result = json?.data?.result;
+      if (!result) {
+        throw new Error('تعذر التحقق من كود الخصم');
+      }
+
+      if (result.status === 'VALID') {
+        setPromoStatus('valid');
+        setPromoMessage(result.message || 'كود الخصم فعال');
+        setPromoDiscountPercent(Number(result.discountPercent || 0));
+        setPromoExpiresAt(result.expiresAt || '');
+        toast.success(result.message || 'كود الخصم فعال');
+        return;
+      }
+
+      setPromoStatus(result.status === 'EXPIRED' ? 'expired' : 'invalid');
+      setPromoMessage(result.message || 'كود الخصم غير صالح');
+      setPromoDiscountPercent(0);
+      setPromoExpiresAt(result.expiresAt || '');
+      toast.error(result.message || 'كود الخصم غير صالح');
+    } catch (error: any) {
+      setPromoStatus('invalid');
+      setPromoMessage(error?.message || 'تعذر التحقق من كود الخصم');
+      setPromoDiscountPercent(0);
+      setPromoExpiresAt('');
+      toast.error(error?.message || 'تعذر التحقق من كود الخصم');
+    }
+  };
+
   const handleSubmit = async () => {
+    if (submitLockRef.current || submitting) return;
     if (!canSubmit) {
       toast.error('يرجى استكمال البيانات المطلوبة');
       return;
     }
 
     try {
+      submitLockRef.current = true;
       setSubmitting(true);
+      const clientRequestId = requestIdRef.current || crypto.randomUUID();
+      requestIdRef.current = clientRequestId;
       const formData = new FormData();
       formData.append(
         'payload',
         JSON.stringify({
+          clientRequestId,
           customerName: customerName.trim(),
           customerEmail: customerEmail.trim(),
           customerPhone: customerPhone.trim() || undefined,
+          customerAddress: customerAddress.trim(),
           paymentMethod,
           installmentPercentage: 0,
+          promoCode: promoStatus === 'valid' ? promoCode.trim() : undefined,
           items: cart.map((item) => ({
             productId: item.productId,
             quantity: item.quantity,
@@ -189,12 +298,14 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
       clearCart();
       receiptFiles.forEach((item) => URL.revokeObjectURL(item.previewUrl));
       setReceiptFiles([]);
+      requestIdRef.current = '';
       onSuccess?.(json?.data?.order ?? json?.data ?? json);
       toast.success('تم إرسال الطلب بنجاح');
       onClose();
     } catch (error: any) {
       toast.error(error?.message || 'تعذر إرسال الطلب');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -202,20 +313,23 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="max-h-[92dvh] w-full max-w-4xl overflow-hidden rounded-[20px] border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm touch-pan-y"
+      style={{ WebkitOverflowScrolling: 'touch' }}
+    >
+      <div className="my-4 flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-[20px] border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800">
           <div>
             <h2 className="text-xl font-black text-gray-900 dark:text-white">إتمام الطلب</h2>
-            <p className="text-xs text-gray-500">يتم حفظ الطلب بحالة Pending Payment Review</p>
+            <p className="text-xs text-gray-500">يُسجّل الطلب بانتظار مراجعة الدفع</p>
           </div>
           <button onClick={onClose} className="rounded-xl p-2 text-gray-400 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={18} />
           </button>
         </div>
 
-        <div className="grid max-h-[calc(92dvh-73px)] grid-cols-1 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="overflow-y-auto p-5">
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto overscroll-contain touch-pan-y lg:grid-cols-[1.15fr_0.85fr]" style={{ WebkitOverflowScrolling: 'touch' }}>
+          <div className="min-h-0 overflow-y-auto p-5 overscroll-contain">
             <div className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
@@ -231,6 +345,70 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
               <div>
                 <label className="label">رقم الهاتف</label>
                 <input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} className="input" dir="ltr" />
+              </div>
+
+              <div>
+                <label className="label">العنوان</label>
+                <textarea
+                  value={customerAddress}
+                  onChange={(e) => setCustomerAddress(e.target.value)}
+                  className="input min-h-24"
+                  placeholder="اكتب عنوان التوصيل بالتفصيل"
+                />
+              </div>
+
+              <div className="space-y-3 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <label className="label">كود الخصم</label>
+                    <p className="text-xs text-gray-500">أدخل الكود ثم اضغط تأكيد لمعرفة هل هو فعال أم منتهي.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={validatePromoCode}
+                    disabled={promoStatus === 'checking'}
+                    className="btn-ghost flex items-center gap-2 border border-brand-200 text-brand-600 dark:border-brand-900 dark:text-brand-300 disabled:opacity-60"
+                  >
+                    {promoStatus === 'checking' ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                    تأكيد الكود
+                  </button>
+                </div>
+                <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+                  <input
+                    value={promoCode}
+                    onChange={(e) => handlePromoChange(e.target.value)}
+                    className="input"
+                    placeholder="مثال: AYMAN10"
+                    dir="ltr"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => copyText(promoCode.trim())}
+                    className="btn-ghost flex items-center gap-2 border border-gray-200 dark:border-gray-800"
+                  >
+                    <Copy size={14} />
+                    نسخ
+                  </button>
+                </div>
+                {promoMessage ? (
+                  <div
+                    className={cn(
+                      'rounded-2xl px-3 py-2 text-sm font-semibold',
+                      promoStatus === 'valid'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                        : promoStatus === 'expired'
+                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                          : 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
+                    )}
+                  >
+                    <div>{promoMessage}</div>
+                    {promoStatus === 'valid' && promoDiscountPercent > 0 ? (
+                      <div className="mt-1 text-xs opacity-80">
+                        الخصم المطبق {promoDiscountPercent}%{promoExpiresAt ? ` • ينتهي ${new Date(promoExpiresAt).toLocaleDateString('ar-EG')}` : ''}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               <div>
@@ -267,20 +445,16 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
                 <div className="space-y-3 rounded-2xl border border-orange-200 bg-orange-50 p-4 dark:border-orange-900 dark:bg-orange-950/40">
                   <div className="flex items-center gap-2 text-sm font-bold text-orange-700 dark:text-orange-300">
                     <Landmark size={16} />
-                    {transferMethod ? transferDetails[transferMethod].label : null}
+                    {activeTransfer?.label}
                   </div>
-                  <div className="grid gap-3 md:grid-cols-3">
-                    <button type="button" onClick={() => transferMethod && copyText(transferDetails[transferMethod].phone)} className="rounded-2xl bg-white px-3 py-3 text-start text-sm shadow-sm dark:bg-gray-900">
-                      <span className="block text-xs text-gray-400">Instapay / Vodafone</span>
-                      <span className="block font-bold text-gray-900 dark:text-white">01090886364</span>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <button type="button" onClick={() => activeTransfer && copyText(activeTransfer.phone)} className="rounded-2xl bg-white px-3 py-3 text-start text-sm shadow-sm dark:bg-gray-900">
+                      <span className="block text-xs text-gray-400">إنستاباي / فودافون كاش</span>
+                      <span className="block font-bold text-gray-900 dark:text-white">{activeTransfer?.phone}</span>
                     </button>
-                    <button type="button" onClick={() => transferMethod && copyText(transferDetails[transferMethod].accountName)} className="rounded-2xl bg-white px-3 py-3 text-start text-sm shadow-sm dark:bg-gray-900">
+                    <button type="button" onClick={() => activeTransfer && copyText(activeTransfer.accountName)} className="rounded-2xl bg-white px-3 py-3 text-start text-sm shadow-sm dark:bg-gray-900">
                       <span className="block text-xs text-gray-400">صاحب الحساب</span>
-                      <span className="block font-bold text-gray-900 dark:text-white">Mar Kode</span>
-                    </button>
-                    <button type="button" onClick={() => transferMethod && copyText(transferDetails[transferMethod].email)} className="rounded-2xl bg-white px-3 py-3 text-start text-sm shadow-sm dark:bg-gray-900">
-                      <span className="block text-xs text-gray-400">البريد الرئيسي</span>
-                      <span className="block truncate font-bold text-gray-900 dark:text-white">ca.markode@gmail.com</span>
+                      <span className="block font-bold text-gray-900 dark:text-white">{activeTransfer?.accountName}</span>
                     </button>
                   </div>
                 </div>
@@ -354,7 +528,7 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
           </div>
 
           <div className="border-t border-gray-100 bg-gray-50/80 p-5 dark:border-gray-800 dark:bg-gray-900/60 lg:border-t-0 lg:border-s">
-            <div className="sticky top-0 space-y-4">
+            <div className="space-y-4">
               <div className="rounded-3xl bg-white p-4 shadow-sm dark:bg-gray-950">
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-sm text-gray-500">الملخص</span>
@@ -364,8 +538,8 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
                 <div className="space-y-3">
                   {cart.map((item: ShopCartItem) => (
                     <div key={item.productId} className="flex items-start gap-3 rounded-2xl border border-gray-100 p-3 dark:border-gray-800">
-                      <img
-                        src={item.image || '/placeholder.png'}
+                      <ProductImage
+                        src={item.image}
                         alt={item.nameAr || item.name}
                         className="h-14 w-14 rounded-xl object-cover"
                       />
@@ -400,6 +574,12 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
                     <span>الخصم</span>
                     <span>-{formatCurrency(discountAmount, currency)}</span>
                   </div>
+                  {promoDiscountAmount > 0 ? (
+                    <div className="flex items-center justify-between text-gray-500">
+                      <span>خصم الكود</span>
+                      <span>-{formatCurrency(promoDiscountAmount, currency)}</span>
+                    </div>
+                  ) : null}
                   <div className="flex items-center justify-between text-gray-500">
                     <span>الضريبة</span>
                     <span>{formatCurrency(taxAmount, currency)}</span>
@@ -420,7 +600,7 @@ export function CheckoutModal({ open, onClose, onSuccess, currency }: CheckoutMo
                   إتمام الطلب
                 </button>
                 <p className="mt-2 text-center text-xs text-gray-400">
-                  عند الإرسال سيتم إنشاء طلب جديد بحالة Pending Payment Review.
+                  عند الإرسال سيُنشأ طلب جديد بانتظار مراجعة الدفع.
                 </p>
               </div>
             </div>

@@ -129,7 +129,7 @@ export default function CreditInvoicesPage() {
 
       <div className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="min-w-[680px] w-full text-sm">
             <thead className="border-b border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-gray-800">
               <tr>
                 <th className="px-4 py-3 text-start">رقم الفاتورة</th>
@@ -202,8 +202,8 @@ export default function CreditInvoicesPage() {
       </div>
 
       {paymentInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 touch-pan-y">
+          <div className="my-4 w-full max-w-md rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 touch-pan-y">
             <div className="flex items-center justify-between border-b border-gray-100 p-5 dark:border-gray-800">
               <div>
                 <h3 className="font-bold text-gray-900 dark:text-white">سداد فاتورة آجل</h3>

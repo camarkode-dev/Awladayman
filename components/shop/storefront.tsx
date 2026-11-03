@@ -4,19 +4,29 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTheme } from 'next-themes';
 import { createClient } from '@/lib/supabase/client';
+import { notificationsApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useShopStore } from '@/stores/shop.store';
 import { CheckoutModal } from '@/components/shop/checkout-modal';
 import { AuthModal } from '@/components/shop/auth-modal';
+import { StoreMenu } from '@/components/shop/store-menu';
 import { cn, formatCurrency } from '@/lib/utils';
 import { BrandMark } from '@/components/common/BrandMark';
+import { StoreSocialLinks } from '@/components/common/StoreSocialLinks';
+import { ProductImage } from '@/components/shop/product-image';
+import { useScrollLock } from '@/components/common/use-scroll-lock';
+import { DEFAULT_PROMO_CODE } from '@/lib/shop-discount-codes';
 import {
   ArrowUpDown,
+  Bell,
+  BellRing,
+  Copy,
   Crown,
   Filter,
   Images,
   LayoutDashboard,
+  Menu,
   Minus,
   Moon,
   Plus,
@@ -61,6 +71,28 @@ type CatalogResponse = {
   categories: CatalogCategory[];
   products: CatalogProduct[];
   topProducts: Array<{ productId: string; quantity: number; name: string; nameAr?: string | null }>;
+  shop?: {
+    id: string;
+    name: string;
+    nameAr?: string | null;
+    phone?: string | null;
+    currency?: string | null;
+    taxRate?: number | null;
+    logo?: string | null;
+    invoiceSettings?: {
+      address?: string | null;
+      addressAr?: string | null;
+      paymentName?: string | null;
+      paymentPhone?: string | null;
+      paymentEmail?: string | null;
+      qrOneLabel?: string | null;
+      qrOneValue?: string | null;
+      qrTwoLabel?: string | null;
+      qrTwoValue?: string | null;
+      footerNote?: string | null;
+      footerNoteAr?: string | null;
+    } | null;
+  } | null;
 };
 
 const SORT_OPTIONS = [
@@ -80,8 +112,8 @@ function normalizeImages(product: CatalogProduct) {
       if (image && typeof image === 'object') return image.url || image.src || '';
       return '';
     })
-    .filter(Boolean);
-  return [product.image, ...images].filter(Boolean) as string[];
+    .filter((image) => typeof image === 'string' && image.trim().length > 0);
+  return [product.image, ...images].filter((image): image is string => typeof image === 'string' && image.trim().length > 0);
 }
 
 function productTitle(product: CatalogProduct) {
@@ -99,7 +131,7 @@ export function ShopStorefront() {
   const { user, initialize } = useAuthStore();
   const { currency } = useSettingsStore();
   const { cart, addItem, updateQuantity, removeItem, clearCart } = useShopStore();
-  const [catalog, setCatalog] = useState<CatalogResponse>({ categories: [], products: [], topProducts: [] });
+  const [catalog, setCatalog] = useState<CatalogResponse>({ categories: [], products: [], topProducts: [], shop: null });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
@@ -112,7 +144,12 @@ export function ShopStorefront() {
   const [selectedProduct, setSelectedProduct] = useState<CatalogProduct | null>(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [catalogUnavailable, setCatalogUnavailable] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [shopNotifications, setShopNotifications] = useState<any[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const loadCatalogRef = useRef<(withSpinner?: boolean) => void>(() => {});
+  const promoCode = DEFAULT_PROMO_CODE;
 
   const loadCatalog = useCallback(async (withSpinner = false) => {
     try {
@@ -128,7 +165,7 @@ export function ShopStorefront() {
       if (!res.ok) {
         if (res.status === 503) {
           setCatalogUnavailable(true);
-          setCatalog({ categories: [], products: [], topProducts: [] });
+          setCatalog({ categories: [], products: [], topProducts: [], shop: null });
           return;
         }
         throw new Error(json?.error || 'تعذر تحميل المتجر');
@@ -151,6 +188,73 @@ export function ShopStorefront() {
   useEffect(() => {
     loadCatalogRef.current = loadCatalog;
   }, [loadCatalog]);
+
+  useEffect(() => {
+    if (!user) {
+      setShopNotifications([]);
+      setUnreadNotifications(0);
+      return;
+    }
+
+    let active = true;
+    const loadShopNotifications = async () => {
+      try {
+        setNotificationsLoading(true);
+        const res = await fetch('/api/notifications?limit=6', { cache: 'no-store' });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!active) return;
+
+        const items = (json?.data || []).filter((item: any) => {
+          const text = `${item.titleAr || ''} ${item.messageAr || ''} ${item.title || ''} ${item.message || ''}`.toLowerCase();
+          return item.data?.event === 'SHOP_ORDER_STATUS_CHANGED' || text.includes('عرض') || text.includes('خصم') || text.includes('تخفيض') || text.includes('تحديث');
+        });
+
+        setShopNotifications(items.slice(0, 6));
+      } catch {
+        if (active) setShopNotifications([]);
+      } finally {
+        if (active) setNotificationsLoading(false);
+      }
+    };
+
+    loadShopNotifications();
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let active = true;
+    const loadUnread = async () => {
+      try {
+        const res: any = await notificationsApi.unreadCount();
+        if (!active) return;
+        setUnreadNotifications(res?.data?.unreadCount ?? res?.unreadCount ?? 0);
+      } catch {
+        if (active) setUnreadNotifications(0);
+      }
+    };
+
+    loadUnread();
+    const interval = window.setInterval(loadUnread, 15000);
+    const onFocus = () => loadUnread();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadUnread();
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [user]);
 
   useEffect(() => {
     loadCatalog(false);
@@ -181,12 +285,14 @@ export function ShopStorefront() {
     };
   }, [loadCatalog]);
 
+  useScrollLock({ enabled: !!selectedProduct || menuOpen || authOpen || checkoutOpen });
+
   const visibleProducts = useMemo(() => catalog.products, [catalog.products]);
   const renderedCart = mounted ? cart : [];
   const renderedCurrency = mounted ? currency : 'EGP';
   const cartCount = renderedCart.reduce((sum, item) => sum + item.quantity, 0);
   const cartSubtotal = renderedCart.reduce((sum, item) => sum + (item.price || 0) * item.quantity, 0);
-  const canAccessDashboard = !!user?.isActive && DASHBOARD_ROLES.has(user.role);
+  const canAccessDashboard = !!user?.isActive && user.isStaff !== false && DASHBOARD_ROLES.has(user.role);
   const isDark = theme === 'dark';
   const selectedImages = selectedProduct ? normalizeImages(selectedProduct) : [];
   const selectedPrice = selectedProduct ? priceInfo(selectedProduct) : null;
@@ -243,11 +349,33 @@ export function ShopStorefront() {
     }
   };
 
+  const copyPromoCode = async () => {
+    try {
+      await navigator.clipboard.writeText(promoCode);
+      toast.success('تم نسخ كود الخصم');
+    } catch {
+      toast.error('تعذر النسخ');
+    }
+  };
+
+  const goToDashboard = () => {
+    window.location.assign('/dashboard');
+  };
+
   const topRank = new Map(catalog.topProducts.map((item, index) => [item.productId, index + 1]));
+  const offerProducts = useMemo(
+    () =>
+      catalog.products.filter(
+        (product) =>
+          (typeof product.discountPercent === 'number' && product.discountPercent > 0) ||
+          (typeof product.compareAtPrice === 'number' && product.compareAtPrice > product.price),
+      ),
+    [catalog.products],
+  );
 
   return (
     <>
-      <div className="space-y-5">
+      <div className="space-y-5 pb-24 xl:pb-0">
         <div className="rounded-[20px] border border-gray-200 bg-white px-4 py-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3">
@@ -259,11 +387,19 @@ export function ShopStorefront() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMenuOpen(true)}
+                className="rounded-xl border border-gray-200 bg-white p-3 text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
+                aria-label="قائمة المتجر"
+              >
+                <Menu size={16} />
+              </button>
               {canAccessDashboard && (
-                <Link href="/dashboard" className="btn-brand flex items-center gap-2">
+                <button type="button" onClick={goToDashboard} className="btn-brand flex items-center gap-2">
                   <LayoutDashboard size={16} />
                   لوحة التحكم
-                </Link>
+                </button>
               )}
               <button
                 type="button"
@@ -272,6 +408,20 @@ export function ShopStorefront() {
               >
                 {isDark ? <Sun size={16} /> : <Moon size={16} />}
               </button>
+              <Link
+                href="/notifications"
+                className="rounded-xl border border-gray-200 bg-white p-3 text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
+                aria-label="الإشعارات"
+              >
+                <span className="relative inline-flex">
+                  <Bell size={16} />
+                  {unreadNotifications > 0 && (
+                    <span className="absolute -end-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-black leading-none text-white">
+                      {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                    </span>
+                  )}
+                </span>
+              </Link>
               <button
                 type="button"
                 onClick={handleCheckoutClick}
@@ -335,6 +485,82 @@ export function ShopStorefront() {
 
         <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
           <div className="space-y-5">
+            {offerProducts.length > 0 || shopNotifications.length > 0 ? (
+              <section className="rounded-[20px] border border-orange-200 bg-orange-50 p-4 shadow-sm dark:border-orange-900 dark:bg-orange-950/30">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-black text-orange-700 dark:text-orange-300">العروض والتخفيضات</h2>
+                    <p className="text-xs text-orange-600/80 dark:text-orange-300/80">تجد هنا الخصومات الحالية وكود خصم قابل للنسخ وتحديثات حالة الطلبات</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={copyPromoCode}
+                    className="flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-bold text-orange-700 transition-colors hover:bg-orange-100 dark:bg-gray-900 dark:text-orange-300"
+                  >
+                    <Copy size={13} />
+                    نسخ كود الخصم {promoCode}
+                  </button>
+                </div>
+
+                <div className="mb-3 rounded-2xl border border-orange-200 bg-white/80 p-3 shadow-sm dark:border-orange-900 dark:bg-gray-900/70">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-orange-100 px-2.5 py-1 text-xs font-bold text-orange-700 dark:bg-orange-950 dark:text-orange-300">كود الخصم</span>
+                    <span className="font-mono text-sm font-black text-gray-900 dark:text-white">{promoCode}</span>
+                    <button type="button" onClick={copyPromoCode} className="rounded-lg border border-gray-200 p-1.5 text-gray-500 transition-colors hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800">
+                      <Copy size={13} />
+                    </button>
+                  </div>
+                  <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">استخدم هذا الكود عند إتمام الطلب للحصول على الخصم المعلن في المتجر.</p>
+                </div>
+
+                {shopNotifications.length > 0 ? (
+                  <div className="mb-3 space-y-2">
+                    {notificationsLoading ? (
+                      <p className="text-sm text-orange-700 dark:text-orange-300">جارٍ تحميل تحديثات الطلب...</p>
+                    ) : (
+                      shopNotifications.map((item) => (
+                        <div key={item.id} className="rounded-2xl border border-orange-200 bg-white/90 px-3 py-2 text-sm text-gray-700 shadow-sm dark:border-orange-900 dark:bg-gray-900/80 dark:text-gray-200">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <BellRing size={14} className="text-orange-500" />
+                              <span className="font-bold">{item.titleAr || item.title || 'تنبيه المتجر'}</span>
+                            </div>
+                            <span className="text-[11px] text-gray-400">{item.createdAt ? new Date(item.createdAt).toLocaleString('ar-EG') : ''}</span>
+                          </div>
+                          <p className="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">{item.messageAr || item.message || 'تم تحديث معلومات الطلب'}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : null}
+
+                {offerProducts.length > 0 ? (
+                  <div className="flex gap-3 overflow-x-auto pb-1">
+                    {offerProducts.slice(0, 8).map((product) => {
+                      const original = product.compareAtPrice && product.compareAtPrice > product.price ? product.compareAtPrice : null;
+                      return (
+                        <button
+                          key={product.id}
+                          type="button"
+                          onClick={() => openProductDetails(product)}
+                          className="min-w-[220px] overflow-hidden rounded-2xl border border-orange-200 bg-white text-start shadow-sm transition-transform hover:-translate-y-0.5 dark:border-orange-900 dark:bg-gray-900"
+                        >
+                          <ProductImage src={normalizeImages(product)[0]} alt={productTitle(product)} className="h-28 w-full object-cover" />
+                          <div className="space-y-1 p-3">
+                            <p className="line-clamp-1 text-sm font-bold text-gray-900 dark:text-white">{productTitle(product)}</p>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-black text-brand-600 dark:text-brand-300">{formatCurrency(product.price, renderedCurrency)}</span>
+                              {original ? <span className="text-xs text-gray-400 line-through">{formatCurrency(original, renderedCurrency)}</span> : null}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
             {catalogUnavailable ? (
               <div className="rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
                 الكتالوج غير متاح حالياً من الخادم. يمكنك تصفح الواجهة، وسيظهر المحتوى تلقائياً عندما تعود قاعدة البيانات للعمل.
@@ -372,8 +598,8 @@ export function ShopStorefront() {
                       className="cursor-pointer overflow-hidden rounded-[18px] border border-gray-200 bg-white shadow-sm transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-brand-400 dark:border-gray-800 dark:bg-gray-900"
                     >
                       <div className="relative aspect-[4/3] bg-gray-100 dark:bg-gray-800">
-                        <img
-                          src={images[0] || '/placeholder.png'}
+                        <ProductImage
+                          src={images[0]}
                           alt={productTitle(product)}
                           className="h-full w-full object-cover"
                           loading="lazy"
@@ -492,7 +718,7 @@ export function ShopStorefront() {
                 ) : null}
               </div>
 
-              <div className="max-h-[calc(100vh-280px)] overflow-y-auto p-4">
+              <div className="max-h-[calc(100dvh-280px)] overflow-y-auto overscroll-y-contain p-4">
                 {renderedCart.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-gray-200 p-8 text-center dark:border-gray-800">
                     <ShoppingCart size={32} className="mx-auto text-gray-300" />
@@ -503,7 +729,7 @@ export function ShopStorefront() {
                     {renderedCart.map((item) => (
                       <div key={item.productId} className="rounded-2xl border border-gray-100 p-3 dark:border-gray-800">
                         <div className="flex gap-3">
-                          <img src={item.image || '/placeholder.png'} alt={item.nameAr || item.name} className="h-14 w-14 rounded-xl object-cover" />
+                          <ProductImage src={item.image} alt={item.nameAr || item.name} className="h-14 w-14 rounded-xl object-cover" />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-bold text-gray-900 dark:text-white">{item.nameAr || item.name}</p>
                             <p className="text-xs text-gray-400">{formatCurrency(item.price, renderedCurrency)} × {item.quantity}</p>
@@ -550,6 +776,28 @@ export function ShopStorefront() {
         </div>
       </div>
 
+      <footer className="mt-8 rounded-[24px] border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:p-7">
+        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-3">
+            <BrandMark size={48} title="أولاد أيمن للأدوات المنزلية" />
+            <div>
+              <p className="font-black text-gray-900 dark:text-white">أولاد أيمن للأدوات المنزلية</p>
+              <p className="mt-1 text-sm text-gray-500">تابعوا أحدث المنتجات والعروض عبر حساباتنا الرسمية.</p>
+            </div>
+          </div>
+          <StoreSocialLinks />
+        </div>
+        <div className="mt-6 flex flex-col gap-3 border-t border-gray-100 pt-4 text-sm dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between">
+          <nav aria-label="روابط المتجر" className="flex flex-wrap gap-x-5 gap-y-2 text-gray-500">
+            <Link href="/terms" className="transition-colors hover:text-brand-600">الشروط والأحكام</Link>
+            <Link href="/privacy" className="transition-colors hover:text-brand-600">الخصوصية</Link>
+            <Link href="/returns" className="transition-colors hover:text-brand-600">الاستبدال والاسترجاع</Link>
+            <Link href="/contact" className="transition-colors hover:text-brand-600">تواصل معنا</Link>
+          </nav>
+          <span className="text-xs text-gray-400">© {new Date().getFullYear()} أولاد أيمن</span>
+        </div>
+      </footer>
+
       <div className="fixed bottom-4 start-4 end-4 z-20 flex items-center justify-between gap-2 rounded-[18px] border border-gray-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur xl:hidden dark:border-gray-800 dark:bg-gray-900/95">
         <div className="min-w-0">
           <p className="text-xs text-gray-500">السلة</p>
@@ -563,17 +811,17 @@ export function ShopStorefront() {
 
       {selectedProduct ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm touch-pan-y"
           onClick={() => setSelectedProduct(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label={productTitle(selectedProduct)}
-            className="max-h-[92dvh] w-full max-w-5xl overflow-hidden rounded-[20px] border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900"
+            className="my-4 flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-[20px] border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 touch-pan-y"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-5 py-4 dark:border-gray-800 dark:bg-gray-900">
               <div className="min-w-0">
                 <p className="text-xs font-bold text-brand-600 dark:text-brand-300">تفاصيل المنتج</p>
                 <h2 className="truncate text-xl font-black text-gray-900 dark:text-white">{productTitle(selectedProduct)}</h2>
@@ -588,12 +836,12 @@ export function ShopStorefront() {
               </button>
             </div>
 
-            <div className="grid max-h-[calc(92dvh-73px)] overflow-y-auto lg:grid-cols-[1.08fr_0.92fr]">
+            <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[1.08fr_0.92fr]">
               <div className="space-y-3 bg-gray-50 p-4 dark:bg-gray-950/40">
                 <div className="overflow-hidden rounded-[18px] border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
                   <div className="relative aspect-[4/3] bg-gray-100 dark:bg-gray-800">
-                    <img
-                      src={selectedImages[selectedImageIndex] || selectedProduct.image || '/placeholder.png'}
+                    <ProductImage
+                      src={selectedImages[selectedImageIndex] || selectedProduct.image}
                       alt={productTitle(selectedProduct)}
                       className="h-full w-full object-cover"
                     />
@@ -606,7 +854,7 @@ export function ShopStorefront() {
                 </div>
 
                 <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                  {(selectedImages.length ? selectedImages : ['/placeholder.png']).map((image, index) => (
+                  {(selectedImages.length ? selectedImages : [null]).map((image, index) => (
                     <button
                       key={`${image}-${index}`}
                       type="button"
@@ -616,13 +864,14 @@ export function ShopStorefront() {
                         selectedImageIndex === index ? 'border-brand-500' : 'border-transparent hover:border-gray-300 dark:hover:border-gray-700',
                       )}
                     >
-                      <img src={image} alt={`${productTitle(selectedProduct)} ${index + 1}`} className="h-full w-full object-cover" />
+                      <ProductImage src={image} alt={`${productTitle(selectedProduct)} ${index + 1}`} className="h-full w-full object-cover" />
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="space-y-5 p-5">
+              <div className="flex min-h-full flex-col">
+                <div className="flex-1 space-y-5 p-5 pb-3">
                 <div>
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
@@ -653,7 +902,7 @@ export function ShopStorefront() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-2xl border border-gray-100 p-3 dark:border-gray-800">
-                    <p className="text-xs font-semibold text-gray-400">SKU</p>
+                    <p className="text-xs font-semibold text-gray-400">رمز المنتج (SKU)</p>
                     <p className="mt-1 font-bold text-gray-900 dark:text-white">{selectedProduct.sku || 'غير محدد'}</p>
                   </div>
                   <div className="rounded-2xl border border-gray-100 p-3 dark:border-gray-800">
@@ -682,7 +931,9 @@ export function ShopStorefront() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-4 dark:border-gray-800">
+                </div>
+
+                <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-gray-100 bg-white/95 p-5 backdrop-blur dark:border-gray-800 dark:bg-gray-900/95">
                   <button
                     type="button"
                     onClick={() => onAddToCart(selectedProduct)}
@@ -706,8 +957,14 @@ export function ShopStorefront() {
         </div>
       ) : null}
 
+      <StoreMenu open={menuOpen} onClose={() => setMenuOpen(false)} canAccessDashboard={canAccessDashboard} onLogin={() => setAuthOpen(true)} />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onSuccess={handleAuthSuccess} />
-      <CheckoutModal open={checkoutOpen} onClose={() => setCheckoutOpen(false)} currency={renderedCurrency} />
+      <CheckoutModal
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        currency={renderedCurrency}
+        shopSettings={catalog.shop || undefined}
+      />
     </>
   );
 }

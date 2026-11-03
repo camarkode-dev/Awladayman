@@ -1,44 +1,50 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 import { Logo } from '@/components/common/Logo';
 import toast from 'react-hot-toast';
-import {
-  Store, User, Mail, Lock, Phone, ShieldCheck,
-  ArrowRight, Loader2, CheckCircle, UserPlus,
-} from 'lucide-react';
+import { ArrowRight, CheckCircle, Eye, EyeOff, Home, Loader2, Mail, Phone, ShieldCheck, Store, User, UserPlus } from 'lucide-react';
+import { useAuthStore } from '@/stores/auth.store';
+import { GoogleMark } from '@/components/common/GoogleMark';
 
-// ─── Contact Admin View ───────────────────────────────────────────────────────
+const PENDING_GOOGLE_SETUP = 'cashier_google_setup';
 
+function PublicRegister() {
+  const registerCustomer = useAuthStore((state) => state.registerCustomer);
+  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '' });
+  const [busy, setBusy] = useState(false);
+  const continueWithGoogle = async () => { setBusy(true); try { const supabase = createClient(); const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/')}` } }); if (error) throw error; } catch (error: any) { setBusy(false); toast.error(error?.message || 'Google sign-in failed.'); } };
+  const submit = async (event: React.FormEvent) => { event.preventDefault(); setBusy(true); try { const result = await registerCustomer(form); toast.success(result.confirmationRequired ? 'Check your email to confirm your account.' : 'Account created and signed in.'); } catch (error: any) { toast.error(error?.message || 'Could not create account'); } finally { setBusy(false); } };
+  return <section><h1 className="mb-2 text-center text-2xl font-black">Create an account</h1><p className="mb-6 text-center text-sm text-gray-500">Sign up to track your store orders.</p><form onSubmit={submit} className="space-y-4"><div className="grid grid-cols-2 gap-3"><input className="input" placeholder="First name" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required/><input className="input" placeholder="Last name" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required/></div><input className="input" type="email" placeholder="Email address" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required dir="ltr"/><input className="input" type="password" placeholder="Password (at least 8 characters)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} minLength={8} required dir="ltr"/><button disabled={busy} className="btn-brand w-full py-3">{busy ? 'Creating account...' : 'Create account'}</button><button type="button" onClick={continueWithGoogle} disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-700"><GoogleMark size={18}/>Continue with Google</button></form><p className="mt-5 text-center text-sm text-gray-500">Already registered? <Link href="/login" className="font-semibold text-brand-500">Sign in</Link></p></section>;
+}
 function ContactAdminView() {
   return (
     <div className="text-center">
-      <div className="w-16 h-16 bg-brand-50 dark:bg-brand-950 rounded-2xl flex items-center justify-center mx-auto mb-5">
+      <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 dark:bg-brand-950">
         <ShieldCheck size={32} className="text-brand-500" />
       </div>
-      <h1 className="text-2xl font-black text-gray-900 dark:text-white mb-2">
-        الوصول بموجب إذن مسبق
-      </h1>
-      <p className="text-gray-500 dark:text-gray-400 text-sm leading-relaxed mb-8">
-        لا يمكن إنشاء حسابات بشكل مستقل. يتولى مدير النظام إنشاء الحسابات
-        وتحديد صلاحيات الوصول لكل مستخدم وفقاً لمتطلبات العمل.
+      <h1 className="mb-2 text-2xl font-black text-gray-900 dark:text-white">التسجيل يحتاج موافقة المدير</h1>
+      <p className="mb-8 text-sm leading-7 text-gray-500 dark:text-gray-400">
+        النظام مُعد بالفعل. يمكن للمدير إنشاء حسابك أو ربط بريد Google الخاص بك ومنحك الصلاحية المناسبة.
       </p>
-      <div className="space-y-3 text-start mb-8">
+      <div className="mb-8 space-y-3 text-start">
         {[
-          { icon: Phone,    text: 'تواصل مع مدير النظام أو المسؤول المختص في مؤسستك.' },
-          { icon: UserPlus, text: 'سيقوم المدير بإنشاء حسابك وتحديد صلاحياتك المناسبة.' },
-          { icon: Mail,     text: 'ستصلك بيانات الدخول مباشرةً منه عبر البريد الإلكتروني.' },
-        ].map(({ icon: Icon, text }, i) => (
-          <div key={i} className="flex items-start gap-3 bg-gray-50 dark:bg-gray-800 rounded-2xl px-4 py-3">
-            <div className="w-7 h-7 rounded-lg bg-brand-100 dark:bg-brand-900 flex items-center justify-center flex-shrink-0 mt-0.5">
+          { icon: Phone, text: 'تواصل مع مدير النظام أو المسؤول المختص.' },
+          { icon: UserPlus, text: 'سيتم إنشاء حسابك وتحديد صلاحياتك داخل لوحة التحكم.' },
+          { icon: Mail, text: 'بعد إضافة الحساب يمكنك الدخول بالبريد أو Google.' },
+        ].map(({ icon: Icon, text }) => (
+          <div key={text} className="flex items-start gap-3 rounded-2xl bg-gray-50 px-4 py-3 dark:bg-gray-800">
+            <div className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-brand-100 dark:bg-brand-900">
               <Icon size={14} className="text-brand-500" />
             </div>
-            <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">{text}</p>
+            <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">{text}</p>
           </div>
         ))}
       </div>
-      <Link href="/login" className="w-full btn-brand py-3 flex items-center justify-center gap-2 text-sm font-semibold">
+      <Link href="/login" className="btn-brand flex w-full items-center justify-center gap-2 py-3 text-sm font-semibold">
         <ArrowRight size={18} className="rotate-180" />
         العودة إلى تسجيل الدخول
       </Link>
@@ -46,31 +52,101 @@ function ContactAdminView() {
   );
 }
 
-// ─── Initial Setup Form ───────────────────────────────────────────────────────
-
 function SetupForm() {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
   const [loading, setLoading] = useState(false);
-  const [done, setDone] = useState<{ message: string; confirmEmail: boolean } | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [done, setDone] = useState<{ message: string; confirmEmail?: boolean } | null>(null);
   const [form, setForm] = useState({
     storeName: '',
-    firstName: '', lastName: '',
-    email: '', password: '', phone: '',
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    phone: '',
   });
 
-  const set = (k: keyof typeof form, v: string) => setForm(f => ({ ...f, [k]: v }));
+  const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
   const nextStep = () => {
-    if (!form.storeName.trim()) { toast.error('اسم المتجر مطلوب'); return; }
+    if (!form.storeName.trim()) {
+      toast.error('اسم المتجر مطلوب');
+      return;
+    }
     setStep(2);
+  };
+
+  const finalizeGoogleSetup = async () => {
+    const raw = localStorage.getItem(PENDING_GOOGLE_SETUP);
+    if (!raw) return;
+
+    setGoogleLoading(true);
+    try {
+      const pending = JSON.parse(raw);
+      const res = await fetch('/api/setup/oauth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pending),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'تعذر إتمام التسجيل عبر Google');
+      localStorage.removeItem(PENDING_GOOGLE_SETUP);
+      toast.success('تم إعداد النظام عبر Google');
+      router.replace('/dashboard');
+    } catch (error: any) {
+      toast.error(error?.message || 'تعذر إتمام التسجيل عبر Google');
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('oauth') === 'google') {
+      finalizeGoogleSetup();
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startGoogleSetup = async () => {
+    if (!form.storeName.trim()) {
+      toast.error('اكتب اسم المتجر أولا');
+      return;
+    }
+    try {
+      setGoogleLoading(true);
+      localStorage.setItem(PENDING_GOOGLE_SETUP, JSON.stringify({ storeName: form.storeName.trim(), phone: form.phone.trim() || undefined }));
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/register?oauth=google')}`,
+        },
+      });
+      if (error) throw error;
+    } catch (error: any) {
+      localStorage.removeItem(PENDING_GOOGLE_SETUP);
+      setGoogleLoading(false);
+      toast.error(error?.message || 'تعذر التسجيل عبر Google');
+    }
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.firstName || !form.lastName) { toast.error('الاسم الكامل مطلوب'); return; }
-    if (!form.email) { toast.error('البريد الإلكتروني مطلوب'); return; }
-    if (form.password.length < 8) { toast.error('كلمة المرور 8 أحرف على الأقل'); return; }
+
+    if (!form.firstName || !form.lastName) {
+      toast.error('الاسم الكامل مطلوب');
+      return;
+    }
+    if (!form.email) {
+      toast.error('البريد الإلكتروني مطلوب');
+      return;
+    }
+    if (form.password.length < 8) {
+      toast.error('كلمة المرور 8 أحرف على الأقل');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -82,30 +158,22 @@ function SetupForm() {
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || 'فشل الإعداد');
       setDone({ message: json.data.message, confirmEmail: json.data.emailConfirmationRequired });
-    } catch (err: any) {
-      toast.error(err.message || 'حدث خطأ');
+    } catch (error: any) {
+      toast.error(error?.message || 'حدث خطأ');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   if (done) {
     return (
       <div className="text-center">
-        <div className="w-16 h-16 bg-green-50 dark:bg-green-950 rounded-2xl flex items-center justify-center mx-auto mb-5">
+        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-green-50 dark:bg-green-950">
           <CheckCircle size={32} className="text-green-500" />
         </div>
-        <h2 className="text-xl font-black text-gray-900 dark:text-white mb-2">تم إعداد النظام</h2>
-        <p className="text-gray-500 text-sm leading-relaxed mb-6">{done.message}</p>
-        {done.confirmEmail && (
-          <div className="bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-2xl p-4 mb-6 text-start">
-            <p className="text-sm text-amber-700 dark:text-amber-300 font-semibold mb-1">تنبيه: تأكيد البريد الإلكتروني</p>
-            <p className="text-xs text-amber-600 dark:text-amber-400 leading-relaxed">
-              تحقق من بريدك الإلكتروني واضغط رابط التفعيل، ثم عد لتسجيل الدخول.
-              أو يمكنك تعطيل تأكيد البريد من إعدادات Supabase &rarr; Authentication &rarr; Email &rarr; Confirm email.
-            </p>
-          </div>
-        )}
-        <button onClick={() => router.replace('/login')} className="w-full btn-brand py-3 flex items-center justify-center gap-2">
+        <h2 className="mb-2 text-xl font-black text-gray-900 dark:text-white">تم إعداد النظام</h2>
+        <p className="mb-6 text-sm leading-7 text-gray-500">{done.message}</p>
+        <button onClick={() => router.replace('/login')} className="btn-brand flex w-full items-center justify-center gap-2 py-3">
           <ArrowRight size={18} className="rotate-180" />
           تسجيل الدخول
         </button>
@@ -115,46 +183,55 @@ function SetupForm() {
 
   return (
     <>
-      <div className="w-16 h-16 bg-brand-50 dark:bg-brand-950 rounded-2xl flex items-center justify-center mx-auto mb-5">
+      <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 dark:bg-brand-950">
         <Store size={32} className="text-brand-500" />
       </div>
-      <h1 className="text-2xl font-black text-gray-900 dark:text-white text-center mb-1">
-        إعداد النظام
-      </h1>
-      <p className="text-gray-500 text-center text-sm mb-6">
-        {step === 1 ? 'أدخل اسم متجرك لبدء الإعداد الأولي' : 'بيانات حساب المالك'}
+      <h1 className="mb-1 text-center text-2xl font-black text-gray-900 dark:text-white">إعداد النظام</h1>
+      <p className="mb-6 text-center text-sm text-gray-500">
+        {step === 1 ? 'ابدأ باسم المتجر ثم اختر طريقة إنشاء حساب المالك' : 'أكمل بيانات حساب المالك'}
       </p>
 
-      {/* Step indicator */}
-      <div className="flex items-center gap-3 justify-center mb-6">
+      <div className="mb-6 flex items-center justify-center gap-3">
         {[
           { n: 1, label: 'المتجر', icon: Store },
           { n: 2, label: 'المالك', icon: User },
-        ].map(({ n, label, icon: Icon }, i) => (
+        ].map(({ n, label, icon: Icon }, index) => (
           <div key={n} className="flex items-center gap-2">
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-              step >= n ? 'bg-brand-500 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-400'
-            }`}>
+            <div className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-all ${step >= n ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-400 dark:bg-gray-800'}`}>
               <Icon size={14} />
             </div>
             <span className={`text-xs font-medium ${step === n ? 'text-brand-500' : 'text-gray-400'}`}>{label}</span>
-            {i === 0 && <div className="w-8 h-px bg-gray-200 dark:bg-gray-700" />}
+            {index === 0 && <div className="h-px w-8 bg-gray-200 dark:bg-gray-700" />}
           </div>
         ))}
       </div>
 
-      <form onSubmit={step === 1 ? (e) => { e.preventDefault(); nextStep(); } : submit} className="space-y-4">
+      <form onSubmit={step === 1 ? (event) => { event.preventDefault(); nextStep(); } : submit} className="space-y-4">
         {step === 1 && (
-          <div>
-            <label className="label">اسم المتجر *</label>
-            <input
-              className="input"
-              placeholder="أولاد أيمن للأدوات المنزلية"
-              value={form.storeName}
-              onChange={e => set('storeName', e.target.value)}
-              autoFocus
-            />
-          </div>
+          <>
+            <div>
+              <label className="label">اسم المتجر *</label>
+              <input className="input" placeholder="أولاد أيمن للأدوات المنزلية" value={form.storeName} onChange={(event) => set('storeName', event.target.value)} autoFocus required maxLength={120} />
+            </div>
+            <div>
+              <label className="label">رقم الهاتف</label>
+              <input className="input" type="tel" placeholder="+201001234567" value={form.phone} onChange={(event) => set('phone', event.target.value)} autoComplete="tel" dir="ltr" />
+            </div>
+            <button
+              type="button"
+              onClick={startGoogleSetup}
+              disabled={googleLoading || loading}
+              className="flex w-full items-center justify-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-black text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800"
+            >
+              <GoogleMark size={21} />
+              {googleLoading ? 'جارٍ التحويل إلى Google...' : 'إنشاء المالك عبر Google'}
+            </button>
+            <div className="flex items-center gap-3 text-xs text-gray-400">
+              <span className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />
+              أو أكمل بالبريد
+              <span className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />
+            </div>
+          </>
         )}
 
         {step === 2 && (
@@ -162,77 +239,69 @@ function SetupForm() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="label">الاسم الأول *</label>
-                <input className="input" placeholder="أيمن" value={form.firstName} onChange={e => set('firstName', e.target.value)} />
+                <input className="input" placeholder="أيمن" value={form.firstName} onChange={(event) => set('firstName', event.target.value)} autoComplete="given-name" required maxLength={80} />
               </div>
               <div>
                 <label className="label">الاسم الأخير *</label>
-                <input className="input" placeholder="محمد" value={form.lastName} onChange={e => set('lastName', e.target.value)} />
+                <input className="input" placeholder="محمد" value={form.lastName} onChange={(event) => set('lastName', event.target.value)} autoComplete="family-name" required maxLength={80} />
               </div>
             </div>
             <div>
               <label className="label">البريد الإلكتروني *</label>
-              <input className="input" type="email" placeholder="admin@store.com" value={form.email} onChange={e => set('email', e.target.value)} dir="ltr" />
+              <input className="input" type="email" placeholder="admin@store.com" value={form.email} onChange={(event) => set('email', event.target.value)} autoComplete="email" autoCapitalize="none" required dir="ltr" />
             </div>
             <div>
               <label className="label">كلمة المرور *</label>
-              <input className="input" type="password" placeholder="8 أحرف على الأقل" value={form.password} onChange={e => set('password', e.target.value)} dir="ltr" />
-            </div>
-            <div>
-              <label className="label">رقم الهاتف</label>
-              <input className="input" type="tel" placeholder="+201001234567" value={form.phone} onChange={e => set('phone', e.target.value)} dir="ltr" />
+              <div className="relative">
+                <input className="input pe-12" type={showPassword ? 'text' : 'password'} placeholder="8 أحرف على الأقل" value={form.password} onChange={(event) => set('password', event.target.value)} autoComplete="new-password" minLength={8} required dir="ltr" />
+                <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'} aria-pressed={showPassword} className="absolute inset-y-0 end-3 flex items-center text-gray-400 hover:text-gray-600">
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
             </div>
           </>
         )}
 
         <div className="flex gap-3 pt-1">
           {step === 2 && (
-            <button type="button" onClick={() => setStep(1)}
-              className="flex-1 py-3 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 font-semibold hover:bg-gray-50 dark:hover:bg-gray-800 transition-all">
+            <button type="button" onClick={() => setStep(1)} className="flex-1 rounded-xl border border-gray-200 py-3 font-semibold text-gray-700 transition-all hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800">
               السابق
             </button>
           )}
-          <button type="submit" disabled={loading}
-            className="flex-1 btn-brand py-3 flex items-center justify-center gap-2 disabled:opacity-60">
-            {loading
-              ? <Loader2 size={18} className="animate-spin" />
-              : step === 1
-                ? <><span>التالي</span><ArrowRight size={18} /></>
-                : <span>إنشاء النظام</span>
-            }
+          <button type="submit" disabled={loading || googleLoading} className="btn-brand flex flex-1 items-center justify-center gap-2 py-3 disabled:opacity-60">
+            {loading ? <Loader2 size={18} className="animate-spin" /> : step === 1 ? <><span>التالي</span><ArrowRight size={18} /></> : <span>إنشاء النظام</span>}
           </button>
         </div>
       </form>
 
       <div className="mt-5 text-center text-sm text-gray-500">
-        لديك حساب؟{' '}
-        <Link href="/login" className="text-brand-500 hover:text-brand-600 font-semibold">تسجيل الدخول</Link>
+        لديك حساب؟ <Link href="/login" className="font-semibold text-brand-500 hover:text-brand-600">تسجيل الدخول</Link>
       </div>
     </>
   );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
-
 export default function RegisterPage() {
   const [status, setStatus] = useState<'loading' | 'setup' | 'contact'>('loading');
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('error') === 'google') { toast.error('Google sign-in failed. Please try again.'); params.delete('error'); const query = params.toString(); window.history.replaceState({}, '', window.location.pathname + (query ? `?${query}` : '')); }
     fetch('/api/setup/status')
-      .then(r => r.json())
-      .then(d => setStatus(d?.data?.setupRequired ? 'setup' : 'contact'))
+      .then((res) => res.json())
+      .then((data) => setStatus(data?.data?.needsSetup ? 'setup' : 'contact'))
       .catch(() => setStatus('contact'));
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4">
-      <div className="absolute inset-0 opacity-5" style={{
-        backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`
-      }} />
-
-      <div className="w-full max-w-md relative">
-        <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl p-8 border border-gray-100 dark:border-gray-800">
-          <div className="flex justify-center mb-6">
-            <Logo size="md" variant="full" />
+    <main className="min-h-dvh overflow-y-auto bg-gray-50 p-4 text-gray-900 dark:bg-gray-950 dark:text-white" dir="rtl">
+      <div className="mx-auto flex min-h-[calc(100dvh-2rem)] max-w-5xl items-start justify-center py-3 lg:items-center">
+        <div className="w-full max-w-md rounded-[24px] border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-800 dark:bg-gray-900 sm:p-8">
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <Logo size="md" variant="horizontal" />
+            <Link href="/" className="rounded-xl border border-gray-200 p-2 text-gray-500 dark:border-gray-800">
+              <Home size={18} />
+            </Link>
           </div>
 
           {status === 'loading' && (
@@ -240,14 +309,10 @@ export default function RegisterPage() {
               <Loader2 size={32} className="animate-spin text-brand-500" />
             </div>
           )}
-          {status === 'setup'   && <SetupForm />}
-          {status === 'contact' && <ContactAdminView />}
+          {status === 'setup' && <SetupForm />}
+          {status === 'contact' && <PublicRegister />}
         </div>
-
-        <p className="text-center text-gray-500 text-xs mt-4">
-          نظام نقطة البيع v1.0 · أولاد أيمن للأدوات المنزلية
-        </p>
       </div>
-    </div>
+    </main>
   );
 }

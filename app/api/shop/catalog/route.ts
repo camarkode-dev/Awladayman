@@ -26,7 +26,38 @@ export async function GET(req: NextRequest) {
     }
     if (categoryId) where.categoryId = categoryId;
 
-    const [categories, products, topProductsRaw] = await Promise.all([
+    const [shop, categories, products, topProductsRaw] = await Promise.all([
+      prisma.tenant.findFirst({
+        select: {
+          id: true,
+          name: true,
+          nameAr: true,
+          phone: true,
+          currency: true,
+          taxRate: true,
+          logo: true,
+          invoiceSettings: {
+            select: {
+              id: true,
+              logoUrl: true,
+              footerNote: true,
+              footerNoteAr: true,
+              address: true,
+              addressAr: true,
+              paymentName: true,
+              paymentPhone: true,
+              paymentEmail: true,
+              qrOneLabel: true,
+              qrOneValue: true,
+              qrTwoLabel: true,
+              qrTwoValue: true,
+              showTaxNumber: true,
+              taxNumber: true,
+              showLogo: true,
+            },
+          },
+        },
+      }),
       prisma.category.findMany({
         include: { _count: { select: { products: true } } },
         orderBy: { name: 'asc' },
@@ -79,7 +110,7 @@ export async function GET(req: NextRequest) {
       shapedProducts.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
     }
 
-    return ok({ categories, products: shapedProducts, topProducts });
+    return ok({ categories, products: shapedProducts, topProducts, shop });
   } catch (error) {
     return handleError(error, 'GET /api/shop/catalog');
   }
