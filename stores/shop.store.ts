@@ -19,6 +19,7 @@ type ShopState = {
   lastViewedProductId: string | null;
   addItem: (item: Omit<ShopCartItem, 'quantity'>, quantity?: number) => void;
   updateQuantity: (productId: string, quantity: number) => void;
+  updateItemInfo: (productId: string, item: Omit<ShopCartItem, 'quantity'>) => void;
   removeItem: (productId: string) => void;
   clearCart: () => void;
   setLastViewedProductId: (productId: string | null) => void;
@@ -56,6 +57,8 @@ export const useShopStore = create<ShopState>()(
             ? state.cart.filter((item) => item.productId !== productId)
             : state.cart.map((item) => (item.productId === productId ? { ...item, quantity } : item)),
         })),
+      updateItemInfo: (productId, item) =>
+        set((state) => ({ cart: state.cart.map((cartItem) => cartItem.productId === productId ? { ...item, quantity: cartItem.quantity } : cartItem) })),
       removeItem: (productId) =>
         set((state) => ({ cart: state.cart.filter((item) => item.productId !== productId) })),
       clearCart: () => set({ cart: [] }),
@@ -73,7 +76,9 @@ export const useShopStore = create<ShopState>()(
     }),
     {
       name: 'shop-cart',
-      version: 1,
+      // Drop legacy carts once so old browser sessions cannot show stale items
+      // as if the current visitor had added them.
+      version: 2,
       storage: createJSONStorage(() => localStorage),
     },
   ),

@@ -2,10 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { ok, handleError } from '@/lib/api-utils';
-
-function getStock(product: { inventory?: Array<{ quantity: number }> }) {
-  return product.inventory?.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
-}
+import { catalogProductStock, getCatalogProducts } from '@/lib/shop-catalog';
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,18 +12,9 @@ export async function GET(req: NextRequest) {
     const sort = searchParams.get('sort') || 'latest';
     const limit = Math.min(parseInt(searchParams.get('limit') || '200'), 500);
 
-    const where: any = { isActive: true };
-    if (search) {
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { nameAr: { contains: search, mode: 'insensitive' } },
-        { sku: { contains: search, mode: 'insensitive' } },
-        { barcode: { contains: search } },
-      ];
-    }
-    if (categoryId) where.categoryId = categoryId;
+    const catalogSort = sort === 'price' || sort === 'price-asc' ? 'price-asc' : sort === 'price-desc' ? 'price-desc' : sort === 'name' ? 'name' : 'latest';
 
-    const [shop, categories, products, topProductsRaw] = await Promise.all([
+    const [shop, categories, productResult, topProductsRaw] = await Promise.all([
       prisma.tenant.findFirst({
         select: {
           id: true,
@@ -62,14 +50,7 @@ export async function GET(req: NextRequest) {
         include: { _count: { select: { products: true } } },
         orderBy: { name: 'asc' },
       }),
-      prisma.product.findMany({
-        where,
-        include: {
-          category: true,
-          inventory: { include: { branch: { select: { id: true, name: true, nameAr: true } } } },
-        },
-        take: limit,
-      }),
+      getCatalogProducts({ search, categoryId, sort: catalogSort, take: limit }),
       prisma.saleItem.groupBy({
         by: ['productId'],
         _sum: { quantity: true },
@@ -93,21 +74,15 @@ export async function GET(req: NextRequest) {
       nameAr: topLookup.get(item.productId)?.nameAr || null,
     }));
 
-    const shapedProducts = products.map((product) => ({
+    const shapedProducts = productResult.products.map((product) => ({
       ...product,
-      stock: getStock(product),
+      stock: catalogProductStock(product),
       galleryImages: Array.isArray(product.galleryImages) ? product.galleryImages : [],
     }));
 
-    if (sort === 'price') {
-      shapedProducts.sort((a, b) => a.price - b.price);
-    } else if (sort === 'name') {
-      shapedProducts.sort((a, b) => (a.nameAr || a.name).localeCompare(b.nameAr || b.name, 'ar'));
-    } else if (sort === 'top') {
+    if (sort === 'top') {
       const rank = new Map(topProducts.map((item, index) => [item.productId, index]));
       shapedProducts.sort((a, b) => (rank.get(a.id) ?? 9999) - (rank.get(b.id) ?? 9999));
-    } else {
-      shapedProducts.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
     }
 
     return ok({ categories, products: shapedProducts, topProducts, shop });

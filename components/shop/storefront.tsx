@@ -128,7 +128,7 @@ function priceInfo(product: CatalogProduct) {
 
 export function ShopStorefront() {
   const { theme, setTheme } = useTheme();
-  const { user, initialize } = useAuthStore();
+  const { user, initialize, isInitialized } = useAuthStore();
   const { currency } = useSettingsStore();
   const { cart, addItem, updateQuantity, removeItem, clearCart } = useShopStore();
   const [catalog, setCatalog] = useState<CatalogResponse>({ categories: [], products: [], topProducts: [], shop: null });
@@ -184,6 +184,22 @@ export function ShopStorefront() {
     setMounted(true);
     initialize();
   }, [initialize]);
+
+  useEffect(() => {
+    if (!mounted || !isInitialized) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('assistantCheckout') !== '1') return;
+    params.delete('assistantCheckout');
+    const query = params.toString();
+    window.history.replaceState({}, '', window.location.pathname + (query ? `?${query}` : ''));
+    if (cart.length === 0) {
+      setPendingCheckout(false);
+      toast.error('السلة فارغة. أضف منتجًا يدويًا قبل متابعة الشراء.');
+      return;
+    }
+    if (user) setCheckoutOpen(true);
+    else { setPendingCheckout(true); setAuthOpen(true); }
+  }, [mounted, isInitialized, user, cart.length]);
 
   useEffect(() => {
     loadCatalogRef.current = loadCatalog;
@@ -602,7 +618,6 @@ export function ShopStorefront() {
                           src={images[0]}
                           alt={productTitle(product)}
                           className="h-full w-full object-cover"
-                          loading="lazy"
                         />
                         {images.length > 1 ? (
                           <div className="absolute start-3 bottom-3 flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-bold text-white">

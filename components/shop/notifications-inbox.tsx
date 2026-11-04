@@ -119,7 +119,11 @@ export function NotificationsInbox() {
 
   const openLink = (url?: string | null) => {
     if (!url) return;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    const destination = url.startsWith('/') && !url.startsWith('//')
+      ? new URL(url, window.location.origin)
+      : (() => { try { return new URL(url); } catch { return null; } })();
+    if (!destination || !['https:', 'http:'].includes(destination.protocol)) return;
+    window.open(destination.toString(), '_blank', 'noopener,noreferrer');
   };
 
   const enriched = useMemo(() => {

@@ -4,6 +4,7 @@ import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'react-hot-toast';
 import { ServiceWorkerRegistrar } from '@/components/common/ServiceWorkerRegistrar';
 import { InstallPrompt } from '@/components/common/InstallPrompt';
+import { ShoppingAssistant } from '@/components/shop/ShoppingAssistant';
 import './globals.css';
 
 const cairo = Cairo({
@@ -74,6 +75,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ServiceWorkerRegistrar />
           <InstallPrompt />
           {children}
+          <ShoppingAssistant />
           <Toaster
             position="top-center"
             toastOptions={{

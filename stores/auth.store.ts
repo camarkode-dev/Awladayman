@@ -2,6 +2,7 @@
 import { createClient } from '@/lib/supabase/client';
 import { getCountryByCurrency, getRegionalConfig } from '@/lib/currency';
 import { useSettingsStore } from '@/stores/settings.store';
+import { useShopStore } from '@/stores/shop.store';
 
 interface AuthTenant {
   id: string;
@@ -177,6 +178,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const supabase = createClient();
       await supabase.auth.signOut();
       set({ user: null, tenant: null, authIssue: 'none', needsSetup: false });
+      useShopStore.getState().clearCart();
     } finally {
       set({ isLoading: false });
     }

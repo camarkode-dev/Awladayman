@@ -6,7 +6,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { cn } from '@/lib/utils';
 import {
-  LayoutDashboard, ShoppingCart, Package, Users,
+  LayoutDashboard, ShoppingCart, Package, Users, Bot,
   Settings, Truck, DollarSign, GitBranch, Bell, ShieldCheck,
   LogOut, ChevronRight, ArrowLeftRight, ReceiptText, TrendingUp, Tag, Landmark, ClipboardList,
 } from 'lucide-react';
@@ -33,6 +33,7 @@ const navItems: NavItem[] = [
   { label: 'المصروفات', href: '/dashboard/expenses', icon: DollarSign, roles: ['OWNER', 'ADMIN'] },
   { label: 'الفروع', href: '/dashboard/branches', icon: GitBranch, roles: ['OWNER', 'ADMIN'] },
   { label: 'المستخدمون', href: '/dashboard/users', icon: ShieldCheck, roles: ['OWNER', 'ADMIN'] },
+  { label: 'AI Shopping Assistant', href: '/dashboard/shopping-assistant', icon: Bot, roles: ['OWNER', 'ADMIN'] },
   { label: 'التقارير', href: '/dashboard/reports', icon: TrendingUp, roles: ['OWNER', 'ADMIN'] },
   { label: 'إدارة الإشعارات', href: '/dashboard/notifications', icon: Bell },
   { label: 'الإعدادات', href: '/dashboard/settings', icon: Settings, roles: ['OWNER', 'ADMIN'] },

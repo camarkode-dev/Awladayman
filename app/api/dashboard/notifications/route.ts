@@ -16,7 +16,11 @@ const campaignSchema = z.object({
   messageAr: z.string().trim().optional().or(z.literal('')).transform((value) => (value?.trim() ? value.trim() : undefined)),
   code: z.string().trim().optional().or(z.literal('')).transform((value) => (value?.trim() ? value.trim().toUpperCase() : undefined)),
   discountPercent: z.coerce.number().min(0).max(100).optional(),
-  targetUrl: z.string().trim().optional().or(z.literal('')).transform((value) => (value?.trim() ? value.trim() : undefined)),
+  targetUrl: z.string().trim().optional().or(z.literal('')).transform((value) => (value?.trim() ? value.trim() : undefined)).refine((value) => {
+    if (!value) return true;
+    if (value.startsWith('/') && !value.startsWith('//')) return true;
+    try { return new URL(value).protocol === 'https:'; } catch { return false; }
+  }, 'Target must be a relative app path or a secure HTTPS URL.'),
   startsAt: z.coerce.date().optional().nullable(),
   expiresAt: z.coerce.date().optional().nullable(),
   isActive: z.coerce.boolean().optional(),

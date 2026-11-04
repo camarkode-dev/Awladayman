@@ -437,6 +437,43 @@ model NotificationCampaign {
   @@index([expiresAt])
 }
 
+model ShoppingAssistantSettings {
+  id                String   @id @default("default")
+  enabled           Boolean  @default(true)
+  externalAiEnabled Boolean  @default(false)
+  welcomeMessage    String   @default("")
+  welcomeMessageAr  String   @default("")
+  updatedAt         DateTime @updatedAt
+}
+
+model ShoppingAssistantFaq {
+  id         String   @id @default(cuid())
+  question   String
+  answer     String
+  questionAr String?
+  answerAr   String?
+  keywords   String[] @default([])
+  category   String   @default("general")
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([isActive, category])
+}
+
+model ShoppingAssistantConversation {
+  id                    String   @id @default(cuid())
+  sessionId             String   @unique
+  messages              Json     @default("[]")
+  unansweredQuestions   String[] @default([])
+  recommendedProductIds String[] @default([])
+  addedProductIds       String[] @default([])
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([updatedAt])
+}
+
 model ShopOrder {
   id                        String              @id @default(cuid())
   orderNumber               String              @unique
