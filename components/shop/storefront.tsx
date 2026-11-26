@@ -144,6 +144,7 @@ export function ShopStorefront() {
   const [selectedProduct, setSelectedProduct] = useState<CatalogProduct | null>(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [catalogUnavailable, setCatalogUnavailable] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [shopNotifications, setShopNotifications] = useState<any[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -155,6 +156,7 @@ export function ShopStorefront() {
     try {
       if (withSpinner) setLoading(true);
       else setRefreshing(true);
+      setCatalogError('');
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
       if (categoryId) params.set('categoryId', categoryId);
@@ -165,6 +167,7 @@ export function ShopStorefront() {
       if (!res.ok) {
         if (res.status === 503) {
           setCatalogUnavailable(true);
+          setCatalogError('المتجر غير متاح مؤقتًا. تحقق من اتصال قاعدة البيانات ثم أعد المحاولة.');
           setCatalog({ categories: [], products: [], topProducts: [], shop: null });
           return;
         }
@@ -173,7 +176,9 @@ export function ShopStorefront() {
       setCatalogUnavailable(false);
       setCatalog(json?.data || json);
     } catch (error: any) {
-      toast.error(error?.message || 'تعذر تحميل المتجر');
+      const message = error?.message || 'تعذر الاتصال بالمتجر. تحقق من اتصال الإنترنت وحاول مجددًا.';
+      setCatalogError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -273,8 +278,9 @@ export function ShopStorefront() {
   }, [user]);
 
   useEffect(() => {
-    loadCatalog(false);
-  }, [sort]);
+    if (!mounted) return;
+    loadCatalog(true);
+  }, [loadCatalog, mounted]);
 
   useEffect(() => {
     if (!search.trim() && !categoryId) return;
@@ -577,13 +583,13 @@ export function ShopStorefront() {
               </section>
             ) : null}
 
-            {catalogUnavailable ? (
+            {catalogError ? (
               <div className="rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-                الكتالوج غير متاح حالياً من الخادم. يمكنك تصفح الواجهة، وسيظهر المحتوى تلقائياً عندما تعود قاعدة البيانات للعمل.
+                <div className="flex flex-wrap items-center justify-between gap-3"><span>{catalogError}</span><button type="button" onClick={() => void loadCatalog(true)} className="rounded-xl bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700">إعادة المحاولة</button></div>
               </div>
             ) : null}
             {loading ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
                 {Array.from({ length: 9 }).map((_, index) => (
                   <div key={index} className="rounded-[18px] border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
                     <div className="h-48 animate-pulse rounded-2xl bg-gray-100 dark:bg-gray-800" />
@@ -593,7 +599,7 @@ export function ShopStorefront() {
                 ))}
               </div>
             ) : visibleProducts.length ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
                 {visibleProducts.map((product) => {
                   const { current, original } = priceInfo(product);
                   const images = normalizeImages(product);

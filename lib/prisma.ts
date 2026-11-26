@@ -61,6 +61,19 @@ function createPrismaClient() {
     );
   };
 
+  const withDatabaseConnectionHint = (error: unknown) => {
+    if (!error || typeof error !== 'object') return error;
+    const prismaError = error as { message?: string; cause?: unknown };
+    const message = prismaError.message || '';
+    if (!message.includes('tenant/user') || !message.includes('not found')) return error;
+
+    const connectionHint =
+      'Supabase could not match this pooler host and database user to a project. Copy the complete Transaction pooler URI from Supabase Dashboard > Connect and replace DATABASE_URL in .env; do not construct the pooler hostname manually. Restart the app after updating it.';
+    const wrapped = new Error(`${message}\n\n${connectionHint}`, { cause: error });
+    wrapped.name = (error as { name?: string }).name || 'DatabaseConnectionError';
+    return wrapped;
+  };
+
   client.$use(async (params, next) => {
     if (!retryableActions.has(params.action)) {
       return next(params);
@@ -72,7 +85,7 @@ function createPrismaClient() {
         return await next(params);
       } catch (error) {
         if (attempt >= 2 || !isRetryableError(error)) {
-          throw error;
+          throw withDatabaseConnectionHint(error);
         }
         await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
         attempt += 1;
