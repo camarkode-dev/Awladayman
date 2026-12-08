@@ -1,6 +1,15 @@
 import Link from 'next/link';
 import { Home } from 'lucide-react';
 import { NotificationsInbox } from '@/components/shop/notifications-inbox';
+import type { Metadata } from 'next';
+import { publicMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = publicMetadata({
+  title: 'الإشعارات',
+  description: 'صفحة خاصة بإشعارات العميل.',
+  path: '/notifications',
+  noIndex: true,
+});
 
 export default function ShopNotificationsPage() {
   return (

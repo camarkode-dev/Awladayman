@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import {
   LayoutDashboard, ShoppingCart, Package, Users, Bot,
   Settings, Truck, DollarSign, GitBranch, Bell, ShieldCheck,
-  LogOut, ChevronRight, ArrowLeftRight, ReceiptText, TrendingUp, Tag, Landmark, ClipboardList,
+  LogOut, ChevronRight, ArrowLeftRight, ReceiptText, TrendingUp, Tag, Landmark, ClipboardList, Images,
 } from 'lucide-react';
 
 interface NavItem {
@@ -28,12 +28,13 @@ const navItems: NavItem[] = [
   { label: 'فواتير الآجل', href: '/dashboard/credit-invoices', icon: Landmark },
   { label: 'المبيعات', href: '/dashboard/sales', icon: ReceiptText },
   { label: 'طلبات التطبيق', href: '/dashboard/app-orders', icon: ClipboardList, roles: ['OWNER', 'ADMIN'] },
+  { label: 'إدارة البنرات', href: '/dashboard/shop-banners', icon: Images, roles: ['OWNER', 'ADMIN'] },
   { label: 'المخزون', href: '/dashboard/inventory', icon: ArrowLeftRight, roles: ['OWNER', 'ADMIN'] },
   { label: 'الموردون', href: '/dashboard/suppliers', icon: Truck, roles: ['OWNER', 'ADMIN'] },
   { label: 'المصروفات', href: '/dashboard/expenses', icon: DollarSign, roles: ['OWNER', 'ADMIN'] },
   { label: 'الفروع', href: '/dashboard/branches', icon: GitBranch, roles: ['OWNER', 'ADMIN'] },
   { label: 'المستخدمون', href: '/dashboard/users', icon: ShieldCheck, roles: ['OWNER', 'ADMIN'] },
-  { label: 'AI Shopping Assistant', href: '/dashboard/shopping-assistant', icon: Bot, roles: ['OWNER', 'ADMIN'] },
+  { label: 'مساعد التسوق الذكي', href: '/dashboard/shopping-assistant', icon: Bot, roles: ['OWNER', 'ADMIN'] },
   { label: 'التقارير', href: '/dashboard/reports', icon: TrendingUp, roles: ['OWNER', 'ADMIN'] },
   { label: 'إدارة الإشعارات', href: '/dashboard/notifications', icon: Bell },
   { label: 'الإعدادات', href: '/dashboard/settings', icon: Settings, roles: ['OWNER', 'ADMIN'] },

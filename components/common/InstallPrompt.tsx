@@ -84,7 +84,7 @@ export function InstallPrompt() {
 
   return (
     <>
-      <div className="fixed bottom-0 inset-x-0 z-50 p-3 sm:p-4 animate-slide-up">
+      <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-0 z-50 p-3 sm:bottom-0 sm:p-4 animate-slide-up xl:bottom-0">
         <div className="mx-auto flex max-w-md items-center gap-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-2xl dark:border-gray-800 dark:bg-gray-900">
           <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl">
             <BrandMark size={48} title="أولاد أيمن" />

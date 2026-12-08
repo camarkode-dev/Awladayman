@@ -9,6 +9,8 @@ export async function GET(req: NextRequest) {
     const { searchParams } = req.nextUrl;
     const search = searchParams.get('search') || '';
     const categoryId = searchParams.get('categoryId') || undefined;
+    const rawMaxPrice = Number(searchParams.get('maxPrice'));
+    const maxPrice = Number.isFinite(rawMaxPrice) && rawMaxPrice > 0 ? rawMaxPrice : undefined;
     const sort = searchParams.get('sort') || 'latest';
     const limit = Math.min(parseInt(searchParams.get('limit') || '200'), 500);
 
@@ -47,10 +49,18 @@ export async function GET(req: NextRequest) {
         },
       }),
       prisma.category.findMany({
-        include: { _count: { select: { products: true } } },
+        include: {
+          _count: { select: { products: true } },
+          products: {
+            where: { isActive: true },
+            select: { image: true, galleryImages: true },
+            orderBy: { createdAt: 'desc' },
+             take: 8,
+          },
+        },
         orderBy: { name: 'asc' },
       }),
-      getCatalogProducts({ search, categoryId, sort: catalogSort, take: limit }),
+      getCatalogProducts({ search, categoryId, maxPrice, sort: catalogSort, take: limit }),
       prisma.saleItem.groupBy({
         by: ['productId'],
         _sum: { quantity: true },
@@ -58,6 +68,33 @@ export async function GET(req: NextRequest) {
         take: 50,
       }),
     ]);
+
+    const now = new Date();
+    const banners = shop
+      ? await prisma.shopBanner.findMany({
+          where: {
+            tenantId: shop.id,
+            isActive: true,
+            AND: [
+              { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+              { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+            ],
+          },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+          select: { id: true, title: true, description: true, buttonText: true, buttonUrl: true, desktopImage: true, mobileImage: true, placement: true },
+        })
+      : [];
+    const inlineBanners = banners.filter((banner) => banner.placement === 'INLINE');
+    const heroBanners = banners.filter((banner) => banner.placement !== 'INLINE');
+    const shapedCategories = categories.map(({ products: categoryProducts, ...category }) => {
+        const productImage = categoryProducts.find((product) => typeof product.image === 'string' && product.image.trim())?.image;
+        const firstGalleryImage = categoryProducts.flatMap((product) =>
+          Array.isArray(product.galleryImages)
+            ? product.galleryImages.map((image) => typeof image === 'string' ? image : image && typeof image === 'object' && 'url' in image ? image.url : image && typeof image === 'object' && 'src' in image ? image.src : null)
+            : [],
+        ).find((image) => typeof image === 'string' && image.trim());
+        return { ...category, image: category.image || productImage || firstGalleryImage || null };
+    });
 
     const productIds = topProductsRaw.map((item) => item.productId);
     const topProductDetails = productIds.length
@@ -67,25 +104,37 @@ export async function GET(req: NextRequest) {
         })
       : [];
     const topLookup = new Map(topProductDetails.map((product) => [product.id, product]));
-    const topProducts = topProductsRaw.map((item) => ({
+    const topProductOrder = topProductsRaw.map((item) => ({
       productId: item.productId,
-      quantity: item._sum.quantity || 0,
       name: topLookup.get(item.productId)?.name || '',
       nameAr: topLookup.get(item.productId)?.nameAr || null,
     }));
 
-    const shapedProducts = productResult.products.map((product) => ({
-      ...product,
-      stock: catalogProductStock(product),
-      galleryImages: Array.isArray(product.galleryImages) ? product.galleryImages : [],
-    }));
+    const shapedProducts = productResult.products.map((product) => {
+      const { inventory, ...publicProduct } = product;
+      return {
+        id: publicProduct.id,
+        name: publicProduct.name,
+        nameAr: publicProduct.nameAr,
+        price: publicProduct.price,
+        compareAtPrice: publicProduct.compareAtPrice,
+        discountPercent: publicProduct.discountPercent,
+        taxRate: publicProduct.taxRate,
+        categoryId: publicProduct.categoryId,
+        category: publicProduct.category,
+        image: publicProduct.image,
+        description: publicProduct.description,
+        createdAt: publicProduct.createdAt,
+        galleryImages: Array.isArray(product.galleryImages) ? product.galleryImages : [],
+      };
+    });
 
     if (sort === 'top') {
-      const rank = new Map(topProducts.map((item, index) => [item.productId, index]));
+      const rank = new Map(topProductOrder.map((item, index) => [item.productId, index]));
       shapedProducts.sort((a, b) => (rank.get(a.id) ?? 9999) - (rank.get(b.id) ?? 9999));
     }
 
-    return ok({ categories, products: shapedProducts, topProducts, shop });
+    return ok({ categories: shapedCategories, products: shapedProducts, topProductIds: topProductOrder.map((item) => item.productId), shop, banners: heroBanners, inlineBanners });
   } catch (error) {
     return handleError(error, 'GET /api/shop/catalog');
   }

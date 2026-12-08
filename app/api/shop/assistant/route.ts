@@ -10,7 +10,7 @@ type AssistantIntent = 'all' | 'available' | 'search' | 'category' | 'price' | '
 type AssistantProduct = {
   id: string; name: string; nameAr: string | null; price: number; compareAtPrice: number | null;
   discountPercent: number | null; taxRate: number; image: string | null; description: string | null;
-  stock: number; category: { name: string; nameAr: string | null } | null;
+  category: { name: string; nameAr: string | null } | null;
 };
 type CatalogCategory = { id: string; name: string; nameAr: string | null };
 
@@ -74,7 +74,7 @@ function toAssistantProduct(product: any): AssistantProduct {
     id: product.id, name: product.name, nameAr: product.nameAr, price: product.price,
     compareAtPrice: product.compareAtPrice, discountPercent: product.discountPercent,
     taxRate: product.taxRate, image: imageForProduct(product), description: product.description,
-    stock: catalogProductStock(product), category: product.category ? { name: product.category.name, nameAr: product.category.nameAr } : null,
+    category: product.category ? { name: product.category.name, nameAr: product.category.nameAr } : null,
   };
 }
 
@@ -88,7 +88,7 @@ async function generateGroundedReply(question: string, locale: 'ar' | 'en', hist
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 9000);
   try {
-    const context = JSON.stringify({ products: products.map((item) => ({ name: item.name, nameAr: item.nameAr, currentPrice: item.price, compareAtPrice: item.compareAtPrice, discountPercent: item.discountPercent, stock: item.stock, category: item.category, description: item.description })), faq: faq ? { question: faq.question, answer: faq.answer, questionAr: faq.questionAr, answerAr: faq.answerAr } : null });
+    const context = JSON.stringify({ products: products.map((item) => ({ name: item.name, nameAr: item.nameAr, currentPrice: item.price, compareAtPrice: item.compareAtPrice, discountPercent: item.discountPercent, category: item.category, description: item.description })), faq: faq ? { question: faq.question, answer: faq.answer, questionAr: faq.questionAr, answerAr: faq.answerAr } : null });
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-3.8-flash')}:generateContent`, {
       method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
@@ -128,13 +128,13 @@ export async function POST(req: NextRequest) {
       const stock = product.inventory.reduce((sum, row) => sum + row.quantity, 0);
       const quantity = Number.isInteger(body.quantity) ? Math.max(1, Math.min(body.quantity, 50)) : 1;
       const currentQuantity = Number.isInteger(body.currentQuantity) ? Math.max(0, body.currentQuantity) : 0;
-      if (stock < currentQuantity + quantity) return err(stock < 1 ? 'This product is currently out of stock.' : `Only ${stock} units are available.`, 409);
+      if (stock < currentQuantity + quantity) return err(stock < 1 ? 'This product is currently out of stock.' : 'The requested quantity is not available.', 409);
       if (sessionId) await prisma.shoppingAssistantConversation.upsert({
         where: { sessionId },
         create: { sessionId, addedProductIds: Array.from({ length: quantity }, () => productId) },
         update: { addedProductIds: { push: Array.from({ length: quantity }, () => productId) }, updatedAt: new Date() },
       });
-      return ok({ added: true, stock, product: { id: product.id, name: product.name, nameAr: product.nameAr, price: product.price, compareAtPrice: product.compareAtPrice, taxRate: product.taxRate, image: product.image } });
+      return ok({ added: true, product: { id: product.id, name: product.name, nameAr: product.nameAr, price: product.price, compareAtPrice: product.compareAtPrice, taxRate: product.taxRate, image: product.image } });
     }
 
     const question = typeof body?.question === 'string' ? body.question.trim().slice(0, 800) : '';

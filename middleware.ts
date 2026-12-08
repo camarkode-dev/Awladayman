@@ -9,6 +9,16 @@ type CookieSetOptions = {
 };
 
 export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const isStaticAsset =
+    !pathname.startsWith('/api/') &&
+    !pathname.startsWith('/auth/') &&
+    /\.(?:avif|bmp|css|eot|gif|ico|jpe?g|js|map|mp4|pdf|png|svg|ttf|webp|woff2?)$/i.test(pathname);
+
+  // Files in `public/` are served from the URL root; they never pass through
+  // an authentication gate. In particular, storefront logos must load for guests.
+  if (isStaticAsset) return NextResponse.next();
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -34,8 +44,6 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
-
   const isPublicPath =
     pathname === '/' ||
     pathname.startsWith('/login') ||
@@ -44,6 +52,12 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/_next') ||
     pathname.startsWith('/icons') ||
     pathname.startsWith('/screenshots') ||
+    pathname === '/about' ||
+    pathname.startsWith('/categories') ||
+    pathname.startsWith('/category/') ||
+    pathname === '/services' ||
+    pathname === '/offers' ||
+    pathname === '/welcome' ||
     pathname.startsWith('/product') ||
     pathname.startsWith('/orders') ||
     pathname.startsWith('/notifications') ||
@@ -52,6 +66,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/returns') ||
     pathname.startsWith('/contact') ||
     pathname === '/sw.js' ||
+    pathname === '/robots.txt' ||
+    pathname === '/sitemap.xml' ||
     pathname === '/manifest.json' ||
     pathname === '/manifest.webmanifest' ||
     pathname === '/favicon.ico' ||

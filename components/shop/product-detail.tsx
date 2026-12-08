@@ -24,7 +24,6 @@ type ProductDetailResponse = {
     image?: string | null;
     galleryImages?: Array<string | { url?: string; src?: string }> | null;
     description?: string | null;
-    stock?: number;
     category?: { id: string; name: string; nameAr?: string | null } | null;
   };
   related: Array<{
@@ -33,8 +32,11 @@ type ProductDetailResponse = {
     nameAr?: string | null;
     price: number;
     compareAtPrice?: number | null;
+    discountPercent?: number | null;
     image?: string | null;
-    stock?: number;
+    galleryImages?: Array<string | { url?: string; src?: string }> | null;
+    description?: string | null;
+    category?: { id: string; name: string; nameAr?: string | null } | null;
   }>;
 };
 
@@ -55,7 +57,7 @@ function normalizeImages(images?: Array<string | { url?: string; src?: string }>
 export function ProductDetail({ productId }: { productId: string }) {
   const { user, initialize } = useAuthStore();
   const { currency } = useSettingsStore();
-  const { addItem, cart } = useShopStore();
+  const { addItem } = useShopStore();
   const [data, setData] = useState<ProductDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
@@ -97,9 +99,7 @@ export function ProductDetail({ productId }: { productId: string }) {
 
   const images = useMemo(() => normalizeImages(data?.product.galleryImages), [data]);
   const product = data?.product;
-  const renderedCart = mounted ? cart : [];
   const renderedCurrency = mounted ? currency : 'EGP';
-  const currentCart = renderedCart.find((item) => item.productId === productId);
 
   const addProduct = () => {
     if (!product) return;
@@ -182,7 +182,6 @@ export function ProductDetail({ productId }: { productId: string }) {
   }
 
   const original = product.compareAtPrice && product.compareAtPrice > product.price ? product.compareAtPrice : null;
-  const stockLabel = typeof product.stock === 'number' ? (product.stock > 0 ? `متوفر ${product.stock}` : 'غير متوفر') : 'غير محدد';
 
   return (
     <>
@@ -192,7 +191,6 @@ export function ProductDetail({ productId }: { productId: string }) {
             <ArrowRight size={16} />
             العودة
           </Link>
-          <div className="text-sm text-gray-500">داخل السلة: {currentCart?.quantity || 0}</div>
         </div>
 
         <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
@@ -221,7 +219,7 @@ export function ProductDetail({ productId }: { productId: string }) {
                         selectedImage === index ? 'border-brand-500' : 'border-transparent',
                       )}
                     >
-                      <img src={image} alt={`${productLabel(product)} ${index + 1}`} className="h-20 w-full object-cover" />
+                      <ProductImage src={image} alt={`${productLabel(product)}، الصورة ${index + 1}`} className="h-20 w-full object-cover" />
                     </button>
                   ))}
                 </div>
@@ -245,12 +243,6 @@ export function ProductDetail({ productId }: { productId: string }) {
 
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
-                  <p className="text-xs text-gray-400">التوفر</p>
-                  <p className={cn('mt-1 text-sm font-bold', typeof product.stock === 'number' && product.stock > 0 ? 'text-emerald-600' : 'text-red-500')}>
-                    {stockLabel}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
                   <p className="text-xs text-gray-400">التصنيف</p>
                   <p className="mt-1 text-sm font-bold text-gray-900 dark:text-white">{product.category?.nameAr || product.category?.name || 'عام'}</p>
                 </div>
@@ -266,40 +258,41 @@ export function ProductDetail({ productId }: { productId: string }) {
                 </button>
               </div>
 
-              <div className="mt-5 flex items-center gap-2 rounded-2xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600 dark:border-gray-800 dark:bg-gray-800 dark:text-gray-300">
-                <Clock3 size={16} className="text-brand-500" />
-                الشراء المباشر يفتح نافذة تسجيل الدخول إذا لم يكن المستخدم مسجلاً.
-              </div>
+              
             </div>
 
-            <div className="rounded-[20px] border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-              <h2 className="mb-4 text-lg font-black text-gray-900 dark:text-white">منتجات مشابهة</h2>
-              <div className="grid gap-3">
-                {data.related.length ? (
-                  data.related.map((item) => {
-                    const itemOriginal = item.compareAtPrice && item.compareAtPrice > item.price ? item.compareAtPrice : null;
-                    return (
-                      <Link
-                        href={`/product/${item.id}`}
-                        key={item.id}
-                        className="flex items-center gap-3 rounded-2xl border border-gray-100 p-3 transition-colors hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800"
-                      >
-                      <ProductImage src={item.image} alt={productLabel(item)} className="h-16 w-16 rounded-xl object-cover" />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-bold text-gray-900 dark:text-white">{productLabel(item)}</p>
-                          <p className="text-xs text-gray-500">{formatCurrency(item.price, renderedCurrency)}</p>
-                        </div>
-                        {itemOriginal ? <span className="text-xs text-gray-400 line-through">{formatCurrency(itemOriginal, renderedCurrency)}</span> : null}
-                      </Link>
-                    );
-                  })
-                ) : (
-                  <p className="text-sm text-gray-500">لا توجد منتجات مشابهة حالياً</p>
-                )}
-              </div>
-            </div>
           </div>
         </div>
+
+        {data.related.length > 0 ? <section aria-labelledby="related-products-title" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-brand-600">اخترناها لتقاربها مع هذا المنتج</p>
+              <h2 id="related-products-title" className="mt-1 text-xl font-black text-gray-900 dark:text-white sm:text-2xl">منتجات مشابهة</h2>
+            </div>
+            {product.category ? <Link href={`/category/${product.category.id}`} className="text-sm font-bold text-brand-600 hover:underline">المزيد من قسم {product.category.nameAr || product.category.name}</Link> : null}
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {data.related.map((item) => {
+              const itemOriginal = item.compareAtPrice && item.compareAtPrice > item.price ? item.compareAtPrice : null;
+              const itemImage = item.image || normalizeImages(item.galleryImages)[0] || null;
+              return <Link href={`/product/${item.id}`} key={item.id} className="group min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-gray-800 dark:bg-gray-900">
+                <div className="relative aspect-[4/3] overflow-hidden bg-gray-50 dark:bg-gray-800">
+                  <ProductImage src={itemImage} alt={productLabel(item)} className="h-full w-full object-contain p-3 transition duration-300 group-hover:scale-105" />
+                  {item.category ? <span className="absolute start-2 top-2 max-w-[70%] truncate rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-gray-700 shadow-sm dark:bg-gray-900/90 dark:text-gray-200">{item.category.nameAr || item.category.name}</span> : null}
+                </div>
+                <div className="space-y-2 p-3 sm:p-4">
+                  <h3 className="line-clamp-2 min-h-10 text-sm font-black text-gray-900 dark:text-white">{productLabel(item)}</h3>
+                  {item.description ? <p className="line-clamp-2 min-h-9 text-xs leading-5 text-gray-500">{item.description}</p> : null}
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-sm font-black text-brand-600 dark:text-brand-300">{formatCurrency(item.price, renderedCurrency)}</span>
+                    {itemOriginal ? <del className="text-xs text-gray-400">{formatCurrency(itemOriginal, renderedCurrency)}</del> : null}
+                  </div>
+                </div>
+              </Link>;
+            })}
+          </div>
+        </section> : null}
       </div>
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onSuccess={handleAuthSuccess} />

@@ -10,7 +10,7 @@ interface BrandMarkProps {
 export function BrandMark({ size = 64, className, title, src }: BrandMarkProps) {
   return (
     <img
-      src={src || '/logo-mark.png'}
+      src={src || '/logo-primary-new.png'}
       alt={title || ''}
       width={size}
       height={size}

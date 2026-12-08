@@ -5,27 +5,27 @@ import { Toaster } from 'react-hot-toast';
 import { ServiceWorkerRegistrar } from '@/components/common/ServiceWorkerRegistrar';
 import { InstallPrompt } from '@/components/common/InstallPrompt';
 import { ShoppingAssistant } from '@/components/shop/ShoppingAssistant';
+import { absoluteUrl, getSiteUrl } from '@/lib/seo';
 import './globals.css';
 
-const cairo = Cairo({
-  subsets: ['arabic', 'latin'],
-  variable: '--font-cairo',
-  weight: ['300', '400', '500', '600', '700', '800', '900'],
-  display: 'swap',
-});
-
-const tajawal = Tajawal({
-  subsets: ['arabic', 'latin'],
-  variable: '--font-tajawal',
-  weight: ['300', '400', '500', '700', '800', '900'],
-  display: 'swap',
-});
-
+const cairo = Cairo({ subsets: ['arabic', 'latin'], variable: '--font-cairo', weight: ['300', '400', '500', '600', '700', '800', '900'], display: 'swap' });
+const tajawal = Tajawal({ subsets: ['arabic', 'latin'], variable: '--font-tajawal', weight: ['300', '400', '500', '700', '800', '900'], display: 'swap' });
 export const metadata: Metadata = {
-  title: 'أولاد أيمن للأدوات المنزلية | نظام نقطة البيع',
-  description: 'تطبيق نقطة بيع متكامل لأولاد أيمن للأدوات المنزلية',
+  metadataBase: new URL(getSiteUrl()),
+  title: { default: 'أولاد أيمن للأدوات المنزلية', template: '%s | أولاد أيمن للأدوات المنزلية' },
+  description: 'متجر أدوات منزلية ومستلزمات للمطبخ والبيت.',
   applicationName: 'أولاد أيمن',
-  keywords: ['نقطة بيع', 'POS', 'أدوات منزلية', 'مخزون', 'فواتير'],
+  keywords: ['أدوات منزلية', 'مستلزمات المطبخ', 'مستلزمات المنزل', 'أدوات تنظيف', 'أدوات تنظيم'],
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    locale: 'ar_EG',
+    url: '/',
+    siteName: 'أولاد أيمن للأدوات المنزلية',
+    title: 'أولاد أيمن',
+    description: 'متجر أدوات منزلية ومستلزمات للمطبخ والبيت.',
+    images: [{ url: '/icon-512.png', width: 512, height: 512, alt: 'شعار أولاد أيمن للأدوات المنزلية' }],
+  },
   icons: {
     icon: [
       { url: '/favicon.ico' },
@@ -49,10 +49,27 @@ export const viewport: Viewport = {
   ],
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
+  maximumScale: 5,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const organizationSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'OnlineStore',
+    name: 'أولاد أيمن للأدوات المنزلية',
+    url: absoluteUrl('/'),
+    logo: absoluteUrl('/icon-512.png'),
+    image: absoluteUrl('/icon-512.png'),
+    sameAs: [],
+  };
+  const websiteSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'أولاد أيمن للأدوات المنزلية',
+    url: absoluteUrl('/'),
+    inLanguage: 'ar-EG',
+  };
+
   return (
     <html
       lang="ar"
@@ -71,6 +88,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="apple-touch-icon" href="/apple-icon.png" />
       </head>
       <body>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([organizationSchema, websiteSchema]).replace(/</g, '\\u003c') }} />
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
           <ServiceWorkerRegistrar />
           <InstallPrompt />

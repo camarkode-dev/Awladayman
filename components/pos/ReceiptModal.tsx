@@ -169,7 +169,7 @@ export function ReceiptModal({ sale, tenant, cashierName, currency, onClose, onP
             )}
 
             {sale.offline && (
-              <p className="mt-2 text-center text-xs text-amber-500">⚠ تم الحفظ offline — سيتم مزامنتها تلقائيًا</p>
+              <p className="mt-2 text-center text-xs text-amber-500">⚠ تم الحفظ دون اتصال — ستتم مزامنته تلقائيًا</p>
             )}
           </div>
         </div>

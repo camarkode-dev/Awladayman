@@ -16,9 +16,62 @@ function PublicRegister() {
   const registerCustomer = useAuthStore((state) => state.registerCustomer);
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '' });
   const [busy, setBusy] = useState(false);
-  const continueWithGoogle = async () => { setBusy(true); try { const supabase = createClient(); const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/')}` } }); if (error) throw error; } catch (error: any) { setBusy(false); toast.error(error?.message || 'Google sign-in failed.'); } };
-  const submit = async (event: React.FormEvent) => { event.preventDefault(); setBusy(true); try { const result = await registerCustomer(form); toast.success(result.confirmationRequired ? 'Check your email to confirm your account.' : 'Account created and signed in.'); } catch (error: any) { toast.error(error?.message || 'Could not create account'); } finally { setBusy(false); } };
-  return <section><h1 className="mb-2 text-center text-2xl font-black">Create an account</h1><p className="mb-6 text-center text-sm text-gray-500">Sign up to track your store orders.</p><form onSubmit={submit} className="space-y-4"><div className="grid grid-cols-2 gap-3"><input className="input" placeholder="First name" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required/><input className="input" placeholder="Last name" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required/></div><input className="input" type="email" placeholder="Email address" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required dir="ltr"/><input className="input" type="password" placeholder="Password (at least 8 characters)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} minLength={8} required dir="ltr"/><button disabled={busy} className="btn-brand w-full py-3">{busy ? 'Creating account...' : 'Create account'}</button><button type="button" onClick={continueWithGoogle} disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-700"><GoogleMark size={18}/>Continue with Google</button></form><p className="mt-5 text-center text-sm text-gray-500">Already registered? <Link href="/login" className="font-semibold text-brand-500">Sign in</Link></p></section>;
+  const continueWithGoogle = async () => {
+    setBusy(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/')}` },
+      });
+      if (error) throw error;
+    } catch (error: any) {
+      setBusy(false);
+      toast.error(error?.message || 'تعذر تسجيل الدخول باستخدام Google.');
+    }
+  };
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const result = await registerCustomer(form);
+      toast.success(
+        result.confirmationRequired
+          ? 'تحقق من بريدك الإلكتروني لتأكيد الحساب.'
+          : 'تم إنشاء الحساب وتسجيل الدخول.',
+      );
+    } catch (error: any) {
+      toast.error(error?.message || 'تعذر إنشاء الحساب.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section>
+      <h1 className="mb-2 text-center text-2xl font-black">إنشاء حساب جديد</h1>
+      <p className="mb-6 text-center text-sm text-gray-500">أنشئ حسابًا لمتابعة طلباتك من المتجر.</p>
+      <form onSubmit={submit} className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <input className="input" placeholder="الاسم الأول" value={form.firstName} onChange={(event) => setForm({ ...form, firstName: event.target.value })} required />
+          <input className="input" placeholder="اسم العائلة" value={form.lastName} onChange={(event) => setForm({ ...form, lastName: event.target.value })} required />
+        </div>
+        <input className="input" type="email" placeholder="البريد الإلكتروني" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} required dir="ltr" />
+        <input className="input" type="password" placeholder="كلمة المرور (8 أحرف على الأقل)" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} minLength={8} required dir="ltr" />
+        <button disabled={busy} className="btn-brand w-full py-3">
+          {busy ? 'جارٍ إنشاء الحساب…' : 'إنشاء حساب'}
+        </button>
+        <button type="button" onClick={continueWithGoogle} disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 px-4 py-3 text-sm font-semibold dark:border-gray-700">
+          <GoogleMark size={18} />
+          المتابعة باستخدام Google
+        </button>
+      </form>
+      <p className="mt-5 text-center text-sm text-gray-500">
+        لديك حساب بالفعل؟{' '}
+        <Link href="/login" className="font-semibold text-brand-500">تسجيل الدخول</Link>
+      </p>
+    </section>
+  );
 }
 function ContactAdminView() {
   return (

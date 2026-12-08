@@ -2,6 +2,14 @@ import Link from 'next/link';
 import { Mail, MessageCircle, Phone, Send } from 'lucide-react';
 import { StoreInfoPage } from '@/components/common/StoreInfoPage';
 import { StoreSocialLinks } from '@/components/common/StoreSocialLinks';
+import type { Metadata } from 'next';
+import { publicMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = publicMetadata({
+  title: 'تواصل معنا',
+  description: 'تواصل مع متجر أولاد أيمن للاستفسار عن المنتجات والطلبات وخدمة الاستبدال والاسترجاع.',
+  path: '/contact',
+});
 
 export default function ContactPage() {
   return (

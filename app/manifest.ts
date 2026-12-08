@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'أولاد أيمن للأدوات المنزلية',
     short_name: 'أولاد أيمن',
-    description: 'تطبيق نقطة البيع وإدارة المتجر لأولاد أيمن للأدوات المنزلية',
+    description: 'تسوّق أدوات منزلية ومستلزمات للمطبخ والتنظيم والتنظيف.',
     start_url: '/',
     scope: '/',
     display: 'standalone',
@@ -15,7 +15,7 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: '#1d2026',
     lang: 'ar',
     dir: 'rtl',
-    categories: ['business', 'finance', 'productivity'],
+    categories: ['shopping', 'lifestyle'],
     prefer_related_applications: false,
     icons: [
       {
@@ -39,22 +39,6 @@ export default function manifest(): MetadataRoute.Manifest {
         src: '/apple-icon.png',
         sizes: '180x180',
         type: 'image/png',
-      },
-    ],
-    shortcuts: [
-      {
-        name: 'نقطة البيع',
-        short_name: 'POS',
-        description: 'شاشة المبيعات السريعة',
-        url: '/pos',
-        icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }],
-      },
-      {
-        name: 'لوحة التحكم',
-        short_name: 'Dashboard',
-        description: 'لوحة التحكم الرئيسية',
-        url: '/dashboard',
-        icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }],
       },
     ],
   };

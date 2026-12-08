@@ -39,10 +39,10 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
       setBusy(true);
       if (mode === 'register') {
         const result = await useAuthStore.getState().registerCustomer({ firstName, lastName, email: email.trim(), password });
-        toast.success(result.confirmationRequired ? 'Check your email to confirm your account.' : 'Account created and signed in.');
+        toast.success(result.confirmationRequired ? 'تحقق من بريدك الإلكتروني لتأكيد الحساب.' : 'تم إنشاء الحساب وتسجيل الدخول.');
       } else {
         await login(email.trim(), password);
-        toast.success('Signed in successfully.');
+        toast.success('تم تسجيل الدخول بنجاح.');
       }
       onSuccess?.();
       onClose();
@@ -114,7 +114,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
           {mode !== 'google' ? (
             <form onSubmit={handleLogin} className="space-y-4">
-              {mode === 'register' && <div className="grid grid-cols-2 gap-3"><div><label className="label">الاسم الأول</label><input className="input" value={firstName} onChange={(event) => setFirstName(event.target.value)} required maxLength={80} autoComplete="given-name" /></div><div><label className="label">اسم العاءلة</label><input className="input" value={lastName} onChange={(event) => setLastName(event.target.value)} required maxLength={80} autoComplete="family-name" /></div></div>}
+              {mode === 'register' && <div className="grid grid-cols-2 gap-3"><div><label className="label">الاسم الأول</label><input className="input" value={firstName} onChange={(event) => setFirstName(event.target.value)} required maxLength={80} autoComplete="given-name" /></div><div><label className="label">اسم العائلة</label><input className="input" value={lastName} onChange={(event) => setLastName(event.target.value)} required maxLength={80} autoComplete="family-name" /></div></div>}
               <div>
                 <label className="label">البريد الإلكتروني</label>
                 <div className="relative">

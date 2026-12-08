@@ -1,5 +1,13 @@
 import { Eye, FileCheck2, LockKeyhole, Smartphone, UserRound } from 'lucide-react';
 import { StoreInfoPage } from '@/components/common/StoreInfoPage';
+import type { Metadata } from 'next';
+import { publicMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = publicMetadata({
+  title: 'سياسة الخصوصية',
+  description: 'اطلع على سياسة الخصوصية الخاصة ببيانات العملاء وطريقة استخدامها في متجر أولاد أيمن للأدوات المنزلية.',
+  path: '/privacy',
+});
 
 const sections = [
   {

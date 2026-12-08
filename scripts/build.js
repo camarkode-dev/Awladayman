@@ -45,6 +45,21 @@ async function removeExportDir() {
   return false;
 }
 
+async function hasCompleteNextBuild() {
+  const requiredFiles = [
+    path.join(root, '.next', 'BUILD_ID'),
+    path.join(root, '.next', 'prerender-manifest.json'),
+    path.join(root, '.next', 'standalone', 'server.js'),
+  ];
+
+  try {
+    await Promise.all(requiredFiles.map((file) => fs.access(file)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isLockedExportCleanup(output) {
   return (
     output.includes('EBUSY') &&
@@ -69,9 +84,19 @@ async function main() {
 
   if (isLockedExportCleanup(next.output)) {
     const removed = await removeExportDir();
-    if (removed) {
+    if (removed && await hasCompleteNextBuild()) {
       console.warn('\nWindows locked .next/export during final cleanup; build artifacts were generated and the stale export folder was removed.');
       return;
+    }
+
+    if (removed) {
+      console.warn('\nThe build stopped while cleaning a locked .next/export folder; retrying after cleanup.');
+      const retry = await run(process.execPath, [nextCli, 'build']);
+      if (retry.code === 0 && await hasCompleteNextBuild()) {
+        await removeExportDir();
+        return;
+      }
+      process.exit(retry.code || 1);
     }
   }
 

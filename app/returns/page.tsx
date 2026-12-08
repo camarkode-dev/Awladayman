@@ -1,5 +1,13 @@
 import { ClipboardCheck, PackageCheck, Phone, ShieldCheck } from 'lucide-react';
 import { StoreInfoPage } from '@/components/common/StoreInfoPage';
+import type { Metadata } from 'next';
+import { publicMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = publicMetadata({
+  title: 'الاستبدال والاسترجاع',
+  description: 'إرشادات التواصل ومراجعة طلبات الاستبدال والاسترجاع في متجر أولاد أيمن للأدوات المنزلية.',
+  path: '/returns',
+});
 
 const steps = [
   { icon: Phone, title: 'تواصل مع المتجر', body: 'أرسل رقم الطلب أو الفاتورة واشرح المنتج المطلوب استبداله أو إرجاعه قبل التوجه إلى الفرع.' },

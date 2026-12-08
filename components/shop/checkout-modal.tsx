@@ -314,11 +314,11 @@ export function CheckoutModal({ open, onClose, onSuccess, currency, shopSettings
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm touch-pan-y"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/60 p-0 backdrop-blur-sm touch-pan-y sm:p-4"
       style={{ WebkitOverflowScrolling: 'touch' }}
     >
-      <div className="my-4 flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-[20px] border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
-        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800">
+      <div className="flex h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex-col overflow-hidden border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 sm:h-[min(90dvh,800px)] sm:rounded-[20px]">
+        <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800">
           <div>
             <h2 className="text-xl font-black text-gray-900 dark:text-white">إتمام الطلب</h2>
             <p className="text-xs text-gray-500">يُسجّل الطلب بانتظار مراجعة الدفع</p>
@@ -328,7 +328,7 @@ export function CheckoutModal({ open, onClose, onSuccess, currency, shopSettings
           </button>
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto overscroll-contain touch-pan-y lg:grid-cols-[1.15fr_0.85fr]" style={{ WebkitOverflowScrolling: 'touch' }}>
+        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(180px,40dvh)] overflow-hidden overscroll-contain touch-pan-y lg:grid-cols-[1.15fr_0.85fr] lg:grid-rows-1" style={{ WebkitOverflowScrolling: 'touch' }}>
           <div className="min-h-0 overflow-y-auto p-5 overscroll-contain">
             <div className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
@@ -472,7 +472,6 @@ export function CheckoutModal({ open, onClose, onSuccess, currency, shopSettings
                       type="file"
                       accept="image/*"
                       multiple
-                      capture="environment"
                       className="hidden"
                       onChange={(event) => {
                         if (event.target.files?.length) handleFiles(event.target.files);
@@ -527,8 +526,8 @@ export function CheckoutModal({ open, onClose, onSuccess, currency, shopSettings
             </div>
           </div>
 
-          <div className="border-t border-gray-100 bg-gray-50/80 p-5 dark:border-gray-800 dark:bg-gray-900/60 lg:border-t-0 lg:border-s">
-            <div className="space-y-4">
+          <div className="flex min-h-0 flex-col border-t border-gray-100 bg-gray-50/80 p-5 dark:border-gray-800 dark:bg-gray-900/60 lg:border-t-0 lg:border-s">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <div className="rounded-3xl bg-white p-4 shadow-sm dark:bg-gray-950">
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-sm text-gray-500">الملخص</span>
@@ -563,8 +562,9 @@ export function CheckoutModal({ open, onClose, onSuccess, currency, shopSettings
                   ))}
                 </div>
               </div>
+            </div>
 
-              <div className="rounded-3xl bg-white p-4 shadow-sm dark:bg-gray-950">
+              <div className="shrink-0 rounded-3xl bg-white p-4 shadow-sm dark:bg-gray-950">
                 <div className="space-y-2 text-sm">
                   <div className="flex items-center justify-between text-gray-500">
                     <span>الإجمالي قبل التقسيط</span>
@@ -607,6 +607,5 @@ export function CheckoutModal({ open, onClose, onSuccess, currency, shopSettings
           </div>
         </div>
       </div>
-    </div>
   );
 }

@@ -28,6 +28,7 @@ type StoreMenuProps = {
 };
 
 const links = [
+  { href: '/welcome', label: 'عن المتجر', icon: Home },
   { href: '/', label: 'المتجر', icon: Home },
   { href: '/orders', label: 'طلباتي', icon: ClipboardList },
   { href: '/notifications', label: 'الإشعارات', icon: Bell },

@@ -47,6 +47,13 @@ body {
 
 * { -webkit-tap-highlight-color: transparent; }
 
+.store-loading-glow { background: radial-gradient(ellipse at 50% 44%, rgba(249, 115, 22, .19), transparent 42%); }
+.store-loading-mark { animation: store-mark-in .55s cubic-bezier(.2,.8,.2,1) both; }
+.store-loading-bar { animation: store-loading 1.25s ease-in-out infinite alternate; }
+@keyframes store-mark-in { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes store-loading { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .store-loading-mark, .store-loading-bar { animation-duration: 3s; } }
+
 @layer components {
   .btn-brand { @apply bg-brand-500 hover:bg-brand-600 text-white font-semibold px-4 py-2 rounded-xl transition-all duration-150 active:scale-95; }
   .btn-ghost { @apply hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 px-4 py-2 rounded-xl transition-all duration-150; }

@@ -18,6 +18,7 @@ const emptyForm = {
   barcode: '',
   sku: '',
   image: '',
+  description: '',
   categoryId: '',
   minStock: '5',
   taxRate: '',
@@ -156,6 +157,7 @@ export default function ProductsPage() {
       barcode: barcode || (editing ? null : undefined),
       sku: sku || (editing ? null : undefined),
       image: form.image || (editing ? null : undefined),
+      description: form.description.trim() || null,
       categoryId,
       minStock: parseInt(form.minStock || '5'),
       taxRate: form.taxRate ? parseFloat(form.taxRate) : undefined,
@@ -219,6 +221,7 @@ export default function ProductsPage() {
       barcode: product.barcode || '',
       sku: product.sku || '',
       image: product.image || '',
+      description: product.description || '',
       categoryId: product.categoryId || '',
       minStock: (product.minStock ?? product.inventory?.[0]?.minStock ?? 5).toString(),
       taxRate: product.taxRate?.toString() || '',
@@ -416,6 +419,21 @@ export default function ProductsPage() {
                   <label className="label">الاسم (إنجليزي)</label>
                   <input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Home Tools" dir="ltr" />
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="product-description" className="label">وصف المنتج</label>
+                <textarea
+                  id="product-description"
+                  className="input min-h-28 resize-y py-3 leading-6"
+                  value={form.description}
+                  onChange={(e) => setForm((current) => ({ ...current, description: e.target.value }))}
+                  placeholder="اكتب وصفًا واضحًا يساعد العملاء على معرفة تفاصيل المنتج."
+                  maxLength={2000}
+                  rows={4}
+                  dir="rtl"
+                />
+                <p className="mt-1 text-xs text-gray-400">يظهر هذا الوصف في تفاصيل المنتج بالمتجر. {form.description.length}/2000</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

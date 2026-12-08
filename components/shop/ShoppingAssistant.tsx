@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -10,7 +10,7 @@ import { useSettingsStore } from '@/stores/settings.store';
 import { formatCurrency } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
-type ProductCard = { id: string; name: string; nameAr: string | null; price: number; compareAtPrice: number | null; discountPercent: number | null; taxRate: number; image: string | null; description: string | null; stock: number; category: { name: string; nameAr: string | null } | null };
+type ProductCard = { id: string; name: string; nameAr: string | null; price: number; compareAtPrice: number | null; discountPercent: number | null; taxRate: number; image: string | null; description: string | null; category: { name: string; nameAr: string | null } | null };
 type ChatMessage = { role: 'user' | 'assistant'; content: string; products?: ProductCard[]; action?: 'checkout'; query?: string; offset?: number; total?: number; hasMore?: boolean };
 const MESSAGES_KEY = 'shop-assistant-messages-v1';
 const SESSION_KEY = 'shop-assistant-session-v1';
@@ -37,11 +37,11 @@ export function ShoppingAssistant() {
   const copy = useMemo(() => isArabic ? {
     title: 'مساعد التسوق', subtitle: 'ابحث عن منتج أو اسألنا', placeholder: 'اكتب سؤالك هنا...', send: 'إرسال',
     browse: 'تصفح المنتجات', find: 'ابحث عن منتج', prices: '\u0645\u0639\u0631\u0641\u0629 \u0627\u0644\u0623\u0633\u0639\u0627\u0631', recommend: 'رشح لي منتجًا', offers: 'أحدث العروض', cart: 'سلة المشتريات', orders: 'متابعة طلبي', delivery: 'معلومات التوصيل', returns: 'الاستبدال والاسترجاع', support: 'خدمة العملاء',
-    details: 'التفاصيل', add: 'أضف للسلة', buy: 'شراء الآن', out: 'غير متوفر حاليًا', stock: 'متوفر', newChat: 'محادثة جديدة',
+    details: 'التفاصيل', add: 'أضف للسلة', buy: 'شراء الآن', newChat: 'محادثة جديدة',
   } : {
     title: 'Shopping assistant', subtitle: 'Find a product or ask us', placeholder: 'Type your question...', send: 'Send',
     browse: 'Browse products', find: 'Find a product', prices: 'Product prices', recommend: 'Recommend something', offers: 'Latest offers', cart: 'Shopping cart', orders: 'Track my order', delivery: 'Delivery information', returns: 'Returns', support: 'Customer service',
-    details: 'Details', add: 'Add to cart', buy: 'Buy now', out: 'Currently unavailable', stock: 'In stock', newChat: 'New chat',
+    details: 'Details', add: 'Add to cart', buy: 'Buy now', newChat: 'New chat',
   }, [isArabic]);
 
   useEffect(() => {
@@ -101,7 +101,6 @@ export function ShoppingAssistant() {
   };
 
   const addToCart = async (product: ProductCard, quantity = 1): Promise<boolean> => {
-    if (product.stock < 1) return false;
     const existing = cart.find((item) => item.productId === product.id)?.quantity || 0;
     try {
       const res = await fetch('/api/shop/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'add-to-cart', productId: product.id, sessionId, quantity, currentQuantity: existing }) });
@@ -160,7 +159,7 @@ export function ShoppingAssistant() {
 
   if (!mounted || !enabled) return null;
   return <>
-    <button type="button" onClick={() => setOpen(true)} aria-label={copy.title} className="fixed bottom-5 end-5 z-[65] flex h-14 w-14 items-center justify-center rounded-full bg-brand-600 text-white shadow-xl ring-4 ring-white/70 transition hover:scale-105 dark:ring-gray-950/70 sm:bottom-7 sm:end-7">
+    <button type="button" onClick={() => setOpen(true)} aria-label={copy.title} className="fixed bottom-[calc(8rem+env(safe-area-inset-bottom))] end-4 z-[35] flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-xl ring-4 ring-white/70 transition hover:scale-105 dark:ring-gray-950/70 sm:bottom-7 sm:end-7 sm:h-14 sm:w-14 xl:bottom-7 xl:end-7">
       <MessageCircle size={25} /><span className="absolute -top-1 -end-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500"><Sparkles size={12} /></span>
     </button>
     {open && <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setOpen(false)}>
@@ -181,8 +180,8 @@ export function ShoppingAssistant() {
             <div className={`max-w-[88%] space-y-3 ${message.role === 'user' ? 'rounded-2xl rounded-se-sm bg-brand-600 px-4 py-3 text-sm text-white' : 'min-w-0'}`}>
               {message.content && <p className={`whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 ${message.role === 'assistant' ? 'rounded-ss-sm bg-white text-gray-700 shadow-sm dark:bg-gray-800 dark:text-gray-200' : ''}`}>{message.content}</p>}
               {!!message.products?.length && <div className="space-y-3">{message.products.map((product) => <article key={product.id} className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
-                <div className="flex gap-3 p-3"><ProductImage src={product.image} alt={product.nameAr || product.name} className="h-20 w-20 shrink-0 rounded-xl object-cover"/><div className="min-w-0 flex-1"><h3 className="line-clamp-2 text-sm font-bold text-gray-900 dark:text-white">{product.nameAr || product.name}</h3><p className="mt-1 line-clamp-2 text-xs text-gray-500">{product.description || product.category?.nameAr || product.category?.name || ''}</p><div className="mt-2 flex flex-wrap items-baseline gap-2"><strong className="text-sm text-brand-700 dark:text-brand-300">{formatCurrency(product.price, currency)}</strong>{product.compareAtPrice && product.compareAtPrice > product.price && <del className="text-xs text-gray-400">{formatCurrency(product.compareAtPrice, currency)}</del>}</div><p className={`mt-1 text-xs ${product.stock > 0 ? 'text-emerald-600' : 'text-red-500'}`}>{product.stock > 0 ? `${copy.stock} · ${product.stock}` : copy.out}</p></div></div>
-                <div className="grid grid-cols-3 gap-2 border-t border-gray-100 p-2 dark:border-gray-700"><Link href={`/product/${product.id}`} onClick={() => setOpen(false)} className="flex items-center justify-center gap-1 rounded-xl bg-gray-50 px-2 py-2 text-xs font-bold text-gray-700 dark:bg-gray-900 dark:text-gray-200"><ExternalLink size={13}/>{copy.details}</Link>{(cart.find((item) => item.productId === product.id)?.quantity || 0) > 0 ? <div className="flex items-center justify-center gap-1 rounded-xl bg-brand-50 px-1 py-1 text-brand-700 dark:bg-brand-950 dark:text-brand-300"><button type="button" onClick={() => void changeQuantity(product, -1)} className="rounded-lg p-1" aria-label="Decrease quantity"><Minus size={14}/></button><span className="min-w-5 text-center text-xs font-bold">{cart.find((item) => item.productId === product.id)?.quantity}</span><button type="button" onClick={() => void changeQuantity(product, 1)} disabled={product.stock <= (cart.find((item) => item.productId === product.id)?.quantity || 0)} className="rounded-lg p-1 disabled:opacity-40" aria-label="Increase quantity"><Plus size={14}/></button></div> : <button type="button" onClick={() => void addToCart(product)} disabled={product.stock < 1} className="flex items-center justify-center gap-1 rounded-xl bg-brand-50 px-2 py-2 text-xs font-bold text-brand-700 disabled:opacity-50 dark:bg-brand-950 dark:text-brand-300"><Plus size={14}/>{copy.add}</button>}<button type="button" onClick={() => void buyNow(product)} disabled={product.stock < 1} className="flex items-center justify-center gap-1 rounded-xl bg-brand-600 px-2 py-2 text-xs font-bold text-white disabled:opacity-50"><ShoppingCart size={13}/>{copy.buy}</button></div>
+                <div className="flex gap-3 p-3"><ProductImage src={product.image} alt={product.nameAr || product.name} className="h-20 w-20 shrink-0 rounded-xl object-cover"/><div className="min-w-0 flex-1"><h3 className="line-clamp-2 text-sm font-bold text-gray-900 dark:text-white">{product.nameAr || product.name}</h3><p className="mt-1 line-clamp-2 text-xs text-gray-500">{product.description || product.category?.nameAr || product.category?.name || ''}</p><div className="mt-2 flex flex-wrap items-baseline gap-2"><strong className="text-sm text-brand-700 dark:text-brand-300">{formatCurrency(product.price, currency)}</strong>{product.compareAtPrice && product.compareAtPrice > product.price && <del className="text-xs text-gray-400">{formatCurrency(product.compareAtPrice, currency)}</del>}</div></div></div>
+                <div className="grid grid-cols-3 gap-2 border-t border-gray-100 p-2 dark:border-gray-700"><Link href={`/product/${product.id}`} onClick={() => setOpen(false)} className="flex items-center justify-center gap-1 rounded-xl bg-gray-50 px-2 py-2 text-xs font-bold text-gray-700 dark:bg-gray-900 dark:text-gray-200"><ExternalLink size={13}/>{copy.details}</Link>{(cart.find((item) => item.productId === product.id)?.quantity || 0) > 0 ? <div className="flex items-center justify-center gap-1 rounded-xl bg-brand-50 px-1 py-1 text-brand-700 dark:bg-brand-950 dark:text-brand-300"><button type="button" onClick={() => void changeQuantity(product, -1)} className="rounded-lg p-1" aria-label="Decrease quantity"><Minus size={14}/></button><span className="min-w-5 text-center text-xs font-bold">{cart.find((item) => item.productId === product.id)?.quantity}</span><button type="button" onClick={() => void changeQuantity(product, 1)} className="rounded-lg p-1 disabled:opacity-40" aria-label="Increase quantity"><Plus size={14}/></button></div> : <button type="button" onClick={() => void addToCart(product)} className="flex items-center justify-center gap-1 rounded-xl bg-brand-50 px-2 py-2 text-xs font-bold text-brand-700 disabled:opacity-50 dark:bg-brand-950 dark:text-brand-300"><Plus size={14}/>{copy.add}</button>}<button type="button" onClick={() => void buyNow(product)} className="flex items-center justify-center gap-1 rounded-xl bg-brand-600 px-2 py-2 text-xs font-bold text-white disabled:opacity-50"><ShoppingCart size={13}/>{copy.buy}</button></div>
               </article>)}</div>}
               {message.hasMore && <button type="button" onClick={() => void loadMore(message)} disabled={loadingMore || sending} className="w-full rounded-xl border border-brand-200 bg-white px-4 py-2.5 text-sm font-bold text-brand-700 hover:bg-brand-50 disabled:opacity-50 dark:border-brand-900 dark:bg-gray-900 dark:text-brand-300">{loadingMore ? (isArabic ? 'جارٍ تحميل المنتجات...' : 'Loading products...') : (isArabic ? 'عرض المزيد' : 'Show more')}</button>}
               {message.action === 'checkout' && <button type="button" onClick={() => { setOpen(false); router.push('/?assistantCheckout=1'); }} className="w-full rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white">{copy.buy}</button>}
@@ -195,3 +194,4 @@ export function ShoppingAssistant() {
     </div>}
   </>;
 }
+

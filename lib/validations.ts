@@ -40,7 +40,7 @@ export const productSchema = z.object({
   categoryId: optionalTrimmedString,
   image: imageString,
   galleryImages: z.array(z.string().url().or(z.string().startsWith('data:'))).optional(),
-  description: optionalTrimmedString,
+  description: nullableTrimmedString,
   isActive: z.boolean().default(true),
   minStock: z.number().int().nonnegative().default(5),
   returnDays: z.number().int().nonnegative().default(7),
@@ -119,6 +119,7 @@ export const categorySchema = z.object({
   nameAr: z.string().optional(),
   color: z.string().optional(),
   icon: z.string().optional(),
+  image: z.string().url().optional().or(z.literal('')),
 });
 
 // ─── Customers ───────────────────────────────────────────────────────────────

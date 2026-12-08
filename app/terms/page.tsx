@@ -1,5 +1,13 @@
 import { BadgeCheck, CreditCard, PackageCheck, ShoppingBag } from 'lucide-react';
 import { StoreInfoPage } from '@/components/common/StoreInfoPage';
+import type { Metadata } from 'next';
+import { publicMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = publicMetadata({
+  title: 'الشروط والأحكام',
+  description: 'تعرف على شروط عرض المنتجات والدفع والتوصيل وتأكيد الطلبات في متجر أولاد أيمن للأدوات المنزلية.',
+  path: '/terms',
+});
 
 const sections = [
   {

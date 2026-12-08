@@ -1,9 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { ChangeEvent, useEffect, useState } from 'react';
+import Image from 'next/image';
 import { categoriesApi } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/lib/utils';
-import { Plus, Edit2, Trash2, Tag, X } from 'lucide-react';
+import { ImagePlus, Loader2, Plus, Edit2, Trash2, Tag, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const PRESET_COLORS = [
@@ -14,7 +15,7 @@ const PRESET_COLORS = [
 
 const PRESET_ICONS = ['📦', '🖥️', '📱', '🏠', '🔧', '⚡', '❄️', '🍳', '🧹', '💡', '🎮', '🔑'];
 
-const emptyForm = { name: '', nameAr: '', color: '#f97316', icon: '' };
+const emptyForm = { name: '', nameAr: '', color: '#f97316', icon: '', image: '' };
 
 export default function CategoriesPage() {
   const { user } = useAuthStore();
@@ -24,6 +25,7 @@ export default function CategoriesPage() {
   const [editCat, setEditCat] = useState<any | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   const canManage = user?.role === 'OWNER' || user?.role === 'ADMIN';
 
@@ -44,13 +46,36 @@ export default function CategoriesPage() {
   const openAdd = () => {
     setEditCat(null);
     setForm(emptyForm);
+    setUploadingImage(false);
     setShowForm(true);
   };
 
   const openEdit = (cat: any) => {
     setEditCat(cat);
-    setForm({ name: cat.name || '', nameAr: cat.nameAr || '', color: cat.color || '#f97316', icon: cat.icon || '' });
+    setForm({ name: cat.name || '', nameAr: cat.nameAr || '', color: cat.color || '#f97316', icon: cat.icon || '', image: cat.image || '' });
+    setUploadingImage(false);
     setShowForm(true);
+  };
+
+  const uploadImage = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setUploadingImage(true);
+    try {
+      const body = new FormData();
+      body.set('file', file);
+      const response = await fetch('/api/categories/upload', { method: 'POST', body });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.error || 'تعذر رفع صورة الفئة.');
+      setForm((current) => ({ ...current, image: result.data.url }));
+      toast.success('تم رفع صورة الفئة.');
+    } catch (error: any) {
+      toast.error(error?.message || 'تعذر رفع صورة الفئة.');
+    } finally {
+      setUploadingImage(false);
+      event.target.value = '';
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -66,6 +91,7 @@ export default function CategoriesPage() {
         nameAr: form.nameAr.trim() || undefined,
         color: form.color || undefined,
         icon: form.icon.trim() || undefined,
+        image: form.image.trim(),
       };
       if (editCat) {
         await categoriesApi.update(editCat.id, payload);
@@ -159,12 +185,7 @@ export default function CategoriesPage() {
               className="card p-5 flex items-start justify-between hover:shadow-md transition-shadow group"
             >
               <div className="flex items-center gap-3 flex-1 min-w-0">
-                <div
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center text-white flex-shrink-0 text-xl"
-                  style={{ background: cat.color || '#f97316' }}
-                >
-                  {cat.icon || <Tag size={20} className="text-white" />}
-                </div>
+                {cat.image ? <Image src={cat.image} alt={cat.nameAr || cat.name} width={48} height={48} unoptimized className="h-12 w-12 flex-shrink-0 rounded-2xl object-cover" /> : <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-white flex-shrink-0 text-xl" style={{ background: cat.color || '#f97316' }}>{cat.icon || <Tag size={20} className="text-white" />}</div>}
                 <div className="min-w-0">
                   <p className="font-bold text-gray-900 dark:text-white truncate">
                     {cat.nameAr || cat.name}
@@ -211,7 +232,7 @@ export default function CategoriesPage() {
       {showForm && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-start justify-center overflow-y-auto p-4 touch-pan-y">
           <div className="my-4 max-h-[calc(100dvh-2rem)] bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-md border border-gray-100 dark:border-gray-800 touch-pan-y overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
+            <div className="flex shrink-0 items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
               <h3 className="font-bold text-gray-900 dark:text-white">
                 {editCat ? 'تعديل الفئة' : 'إضافة فئة جديدة'}
               </h3>
@@ -223,20 +244,45 @@ export default function CategoriesPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-5 space-y-4">
+            <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 [touch-action:pan-y]">
               {/* Preview */}
               <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800 rounded-2xl">
-                <div
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center text-white text-xl flex-shrink-0"
-                  style={{ background: form.color }}
-                >
-                  {form.icon || <Tag size={20} className="text-white" />}
-                </div>
+                {form.image ? <Image src={form.image} alt="" width={48} height={48} unoptimized className="h-12 w-12 flex-shrink-0 rounded-2xl object-cover" /> : <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-white text-xl flex-shrink-0" style={{ background: form.color }}>{form.icon || <Tag size={20} className="text-white" />}</div>}
                 <div>
                   <p className="font-bold text-gray-900 dark:text-white text-sm">
                     {form.nameAr || form.name || 'اسم الفئة'}
                   </p>
                   <p className="text-xs text-gray-400">معاينة الفئة</p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="label block">صورة الفئة</span>
+                <label className="flex min-h-28 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-dashed border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-800">
+                  {form.image ? (
+                    <Image src={form.image} alt={`معاينة صورة ${form.nameAr || form.name || 'الفئة'}`} width={640} height={360} unoptimized className="h-36 w-full object-cover" />
+                  ) : (
+                    <span className="flex items-center gap-2 text-sm text-gray-500">
+                      {uploadingImage ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
+                      {uploadingImage ? 'جارٍ رفع الصورة…' : 'اختر صورة من جهازك'}
+                    </span>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    className="sr-only"
+                    disabled={uploadingImage}
+                    onChange={(event) => void uploadImage(event)}
+                  />
+                </label>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs text-gray-400">JPG أو PNG أو WebP أو AVIF، بحد أقصى 8 ميجابايت.</p>
+                  {form.image && (
+                    <button type="button" className="text-xs font-semibold text-red-600" onClick={() => setForm((current) => ({ ...current, image: '' }))}>
+                      إزالة الصورة
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -320,7 +366,8 @@ export default function CategoriesPage() {
                 />
               </div>
 
-              <div className="flex gap-3 pt-1">
+              </div>
+              <div className="flex shrink-0 gap-3 border-t border-gray-100 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
@@ -330,7 +377,7 @@ export default function CategoriesPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || uploadingImage}
                   className="flex-1 btn-brand py-3 disabled:opacity-60"
                 >
                   {submitting ? 'جارٍ الحفظ...' : 'حفظ'}

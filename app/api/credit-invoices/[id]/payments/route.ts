@@ -32,22 +32,32 @@ export async function POST(req: NextRequest, { params }: P) {
 
   try {
     const body = creditPaymentSchema.parse(await req.json());
-    const invoice = await prisma.creditInvoice.findUnique({
+    let invoice = await prisma.creditInvoice.findUnique({
       where: { id: params.id },
       include: { customer: true, sale: true },
     });
     if (!invoice) return notFound('Credit invoice');
 
-    const amount = Math.min(body.amount, invoice.remainingAmount);
-    if (amount <= 0) throw new Error('لا يمكن تسجيل دفعة أكبر من الرصيد المتبقي');
+    const amount = body.amount;
 
     const paymentNotes = stripPaymentReceiptImage(body.notes);
     const receiptImage = extractPaymentReceiptImage(body.notes);
     const paymentNumber = await generateCreditPaymentNumber();
 
     const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "CreditInvoice" WHERE id = ${params.id} FOR UPDATE
+      `;
+      invoice = await tx.creditInvoice.findUnique({
+        where: { id: params.id },
+        include: { customer: true, sale: true },
+      });
+      if (!invoice) throw new Error('Record to update not found');
+      if (amount <= 0 || amount > invoice.remainingAmount) {
+        throw new Error('Insufficient remaining balance');
+      }
       const previousBalance = invoice.remainingAmount;
-      const remainingBalance = Math.max(0, previousBalance - amount);
+      const remainingBalance = previousBalance - amount;
 
       const payment = await tx.creditPayment.create({
         data: {

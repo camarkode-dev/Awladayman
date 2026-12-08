@@ -10,27 +10,27 @@ datasource db {
 }
 
 model Sale {
-  id             String        @id @default(uuid())
-  invoiceNumber  String        @unique
-  offlineId      String?       @unique
+  id             String         @id @default(uuid())
+  invoiceNumber  String         @unique
+  offlineId      String?        @unique
   branchId       String
   userId         String
   customerId     String?
-  status         SaleStatus    @default(COMPLETED)
-  paymentMethod  PaymentMethod @default(CASH)
+  status         SaleStatus     @default(COMPLETED)
+  paymentMethod  PaymentMethod  @default(CASH)
   subtotal       Float
-  discountAmount Float         @default(0)
-  taxAmount      Float         @default(0)
+  discountAmount Float          @default(0)
+  taxAmount      Float          @default(0)
   total          Float
-  profit         Float         @default(0)
-  paidAmount     Float         @default(0)
-  changeAmount   Float         @default(0)
+  profit         Float          @default(0)
+  paidAmount     Float          @default(0)
+  changeAmount   Float          @default(0)
   notes          String?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  branch         Branch        @relation(fields: [branchId], references: [id])
-  customer       Customer?     @relation(fields: [customerId], references: [id])
-  user           User          @relation(fields: [userId], references: [id])
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  branch         Branch         @relation(fields: [branchId], references: [id])
+  customer       Customer?      @relation(fields: [customerId], references: [id])
+  user           User           @relation(fields: [userId], references: [id])
   items          SaleItem[]
   payments       Payment[]
   creditInvoice  CreditInvoice?
@@ -57,8 +57,30 @@ model Tenant {
   invoiceSettings InvoiceSettings?
   license         License?
   users           User[]
+  shopBanners     ShopBanner[]
 
   @@index([slug])
+}
+
+model ShopBanner {
+  id           String    @id @default(cuid())
+  tenantId     String
+  title        String
+  description  String?
+  buttonText   String?
+  buttonUrl    String?
+  desktopImage String
+  mobileImage  String?
+  placement    String    @default("HERO")
+  sortOrder    Int       @default(0)
+  isActive     Boolean   @default(true)
+  startsAt     DateTime?
+  endsAt       DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, placement, isActive, sortOrder])
 }
 
 model License {
@@ -98,30 +120,30 @@ model InvoiceSettings {
 }
 
 model User {
-  id            String          @id
-  email         String          @unique
-  password      String?
-  firstName     String
-  lastName      String
-  role          UserRole        @default(CASHIER)
-  isActive      Boolean         @default(true)
-  tenantId      String?
-  branchId      String?
-  avatarUrl     String?
-  phone         String?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  auditLogs     AuditLog[]
-  notifications Notification[]
-  sales         Sale[]
-  creditInvoices CreditInvoice[]
-  creditPayments CreditPayment[]
-  customerTransactions CustomerTransaction[]
-  shopOrdersReviewed ShopOrder[] @relation("ShopOrderReviewer")
+  id                    String                 @id
+  email                 String                 @unique
+  password              String?
+  firstName             String
+  lastName              String
+  role                  UserRole               @default(CASHIER)
+  isActive              Boolean                @default(true)
+  tenantId              String?
+  branchId              String?
+  avatarUrl             String?
+  phone                 String?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  auditLogs             AuditLog[]
+  notifications         Notification[]
+  sales                 Sale[]
+  creditInvoices        CreditInvoice[]
+  creditPayments        CreditPayment[]
+  customerTransactions  CustomerTransaction[]
+  shopOrdersReviewed    ShopOrder[]            @relation("ShopOrderReviewer")
   notificationCampaigns NotificationCampaign[]
-  transfersMade StockTransfer[]
-  branch        Branch?         @relation(fields: [branchId], references: [id])
-  tenant        Tenant?         @relation(fields: [tenantId], references: [id])
+  transfersMade         StockTransfer[]
+  branch                Branch?                @relation(fields: [branchId], references: [id])
+  tenant                Tenant?                @relation(fields: [tenantId], references: [id])
 
   @@index([branchId])
   @@index([tenantId])
@@ -129,25 +151,25 @@ model User {
 }
 
 model Branch {
-  id            String          @id @default(cuid())
-  tenantId      String?
-  name          String
-  nameAr        String?
-  address       String?
-  phone         String?
-  isMain        Boolean         @default(false)
-  isActive      Boolean         @default(true)
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  tenant        Tenant?         @relation(fields: [tenantId], references: [id])
-  inventory     Inventory[]
-  sales         Sale[]
+  id             String          @id @default(cuid())
+  tenantId       String?
+  name           String
+  nameAr         String?
+  address        String?
+  phone          String?
+  isMain         Boolean         @default(false)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  tenant         Tenant?         @relation(fields: [tenantId], references: [id])
+  inventory      Inventory[]
+  sales          Sale[]
   creditInvoices CreditInvoice[]
   creditPayments CreditPayment[]
-  shopOrders    ShopOrder[]
-  transfersFrom StockTransfer[] @relation("TransferFrom")
-  transfersTo   StockTransfer[] @relation("TransferTo")
-  users         User[]
+  shopOrders     ShopOrder[]
+  transfersFrom  StockTransfer[] @relation("TransferFrom")
+  transfersTo    StockTransfer[] @relation("TransferTo")
+  users          User[]
 
   @@index([isMain])
   @@index([tenantId])
@@ -159,35 +181,36 @@ model Category {
   nameAr   String?
   color    String?
   icon     String?
+  image    String?
   products Product[]
 }
 
 model Product {
-  id            String              @id @default(cuid())
-  name          String
-  nameAr        String?
-  sku           String?             @unique
-  barcode       String?             @unique
-  qrCode        String?
-  price         Float
-  compareAtPrice Float?
+  id              String              @id @default(cuid())
+  name            String
+  nameAr          String?
+  sku             String?             @unique
+  barcode         String?             @unique
+  qrCode          String?
+  price           Float
+  compareAtPrice  Float?
   discountPercent Float?
-  costPrice     Float               @default(0)
-  taxRate       Float               @default(0)
-  categoryId    String?
-  image         String?
-  galleryImages Json?
-  description   String?
-  isActive      Boolean             @default(true)
-  minStock      Int                 @default(5)
-  returnDays    Int                 @default(7)
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
-  inventory     Inventory[]
-  category      Category?           @relation(fields: [categoryId], references: [id])
-  saleItems     SaleItem[]
-  transferItems StockTransferItem[]
-  shopOrderItems ShopOrderItem[]
+  costPrice       Float               @default(0)
+  taxRate         Float               @default(0)
+  categoryId      String?
+  image           String?
+  galleryImages   Json?
+  description     String?
+  isActive        Boolean             @default(true)
+  minStock        Int                 @default(5)
+  returnDays      Int                 @default(7)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  inventory       Inventory[]
+  category        Category?           @relation(fields: [categoryId], references: [id])
+  saleItems       SaleItem[]
+  transferItems   StockTransferItem[]
+  shopOrderItems  ShopOrderItem[]
 
   @@index([barcode])
   @@index([categoryId])
@@ -209,23 +232,23 @@ model Inventory {
 }
 
 model Customer {
-  id            String   @id @default(cuid())
-  name          String
-  nameAr        String?
-  email         String?
-  phone         String?  @unique
-  address       String?
-  notes         String?
-  loyaltyPoints Int      @default(0)
-  totalSpent    Float    @default(0)
-  accountBalance Float   @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  sales         Sale[]
+  id             String                @id @default(cuid())
+  name           String
+  nameAr         String?
+  email          String?
+  phone          String?               @unique
+  address        String?
+  notes          String?
+  loyaltyPoints  Int                   @default(0)
+  totalSpent     Float                 @default(0)
+  accountBalance Float                 @default(0)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  sales          Sale[]
   creditInvoices CreditInvoice[]
   creditPayments CreditPayment[]
-  transactions  CustomerTransaction[]
-  shopOrders    ShopOrder[]
+  transactions   CustomerTransaction[]
+  shopOrders     ShopOrder[]
 
   @@index([phone])
   @@index([accountBalance])
@@ -286,39 +309,39 @@ model StockTransferItem {
 }
 
 model Payment {
-  id        String        @id @default(cuid())
-  saleId    String
-  amount    Float
-  method    PaymentMethod
+  id              String        @id @default(cuid())
+  saleId          String
+  amount          Float
+  method          PaymentMethod
   referenceNumber String?
-  receiptImage String?
-  notes     String?
-  createdAt DateTime      @default(now())
-  sale      Sale          @relation(fields: [saleId], references: [id])
+  receiptImage    String?
+  notes           String?
+  createdAt       DateTime      @default(now())
+  sale            Sale          @relation(fields: [saleId], references: [id])
 
   @@index([saleId])
 }
 
 model CreditInvoice {
-  id             String               @id @default(cuid())
-  invoiceNumber  String               @unique
-  saleId         String               @unique
-  branchId       String
-  customerId     String
-  userId         String
-  totalAmount    Float
-  paidAmount     Float                @default(0)
+  id              String                @id @default(cuid())
+  invoiceNumber   String                @unique
+  saleId          String                @unique
+  branchId        String
+  customerId      String
+  userId          String
+  totalAmount     Float
+  paidAmount      Float                 @default(0)
   remainingAmount Float
-  status         CreditInvoiceStatus  @default(UNPAID)
-  notes          String?
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
-  sale           Sale                 @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  branch         Branch               @relation(fields: [branchId], references: [id])
-  customer       Customer             @relation(fields: [customerId], references: [id])
-  user           User                 @relation(fields: [userId], references: [id])
-  payments       CreditPayment[]
-  transactions   CustomerTransaction[]
+  status          CreditInvoiceStatus   @default(UNPAID)
+  notes           String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  sale            Sale                  @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  branch          Branch                @relation(fields: [branchId], references: [id])
+  customer        Customer              @relation(fields: [customerId], references: [id])
+  user            User                  @relation(fields: [userId], references: [id])
+  payments        CreditPayment[]
+  transactions    CustomerTransaction[]
 
   @@index([customerId, createdAt])
   @@index([status])
@@ -326,43 +349,43 @@ model CreditInvoice {
 }
 
 model CreditPayment {
-  id              String             @id @default(cuid())
-  creditInvoiceId String
-  customerId      String
-  branchId        String?
-  userId          String
-  amount          Float
-  method          PaymentMethod
+  id               String        @id @default(cuid())
+  creditInvoiceId  String
+  customerId       String
+  branchId         String?
+  userId           String
+  amount           Float
+  method           PaymentMethod
   referenceNumber  String?
-  notes           String?
-  previousBalance Float
+  notes            String?
+  previousBalance  Float
   remainingBalance Float
-  createdAt       DateTime           @default(now())
-  creditInvoice   CreditInvoice      @relation(fields: [creditInvoiceId], references: [id], onDelete: Cascade)
-  customer        Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  branch          Branch?            @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  user            User               @relation(fields: [userId], references: [id])
+  createdAt        DateTime      @default(now())
+  creditInvoice    CreditInvoice @relation(fields: [creditInvoiceId], references: [id], onDelete: Cascade)
+  customer         Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  branch           Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  user             User          @relation(fields: [userId], references: [id])
 
   @@index([creditInvoiceId, createdAt])
   @@index([customerId, createdAt])
 }
 
 model CustomerTransaction {
-  id             String                  @id @default(cuid())
-  customerId     String
+  id              String                  @id @default(cuid())
+  customerId      String
   creditInvoiceId String?
-  paymentId      String?
-  saleId         String?
-  type           CustomerTransactionType
-  debit          Float                   @default(0)
-  credit         Float                   @default(0)
-  balanceAfter   Float
-  notes          String?
-  cashierId      String?
-  createdAt      DateTime                @default(now())
-  customer       Customer                @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  creditInvoice  CreditInvoice?          @relation(fields: [creditInvoiceId], references: [id], onDelete: Cascade)
-  user           User?                   @relation(fields: [cashierId], references: [id], onDelete: SetNull)
+  paymentId       String?
+  saleId          String?
+  type            CustomerTransactionType
+  debit           Float                   @default(0)
+  credit          Float                   @default(0)
+  balanceAfter    Float
+  notes           String?
+  cashierId       String?
+  createdAt       DateTime                @default(now())
+  customer        Customer                @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  creditInvoice   CreditInvoice?          @relation(fields: [creditInvoiceId], references: [id], onDelete: Cascade)
+  user            User?                   @relation(fields: [cashierId], references: [id], onDelete: SetNull)
 
   @@index([customerId, createdAt])
   @@index([creditInvoiceId])
@@ -415,22 +438,22 @@ model Notification {
 }
 
 model NotificationCampaign {
-  id               String                     @id @default(cuid())
-  kind             NotificationCampaignKind
-  title            String
-  titleAr          String?
-  message          String
-  messageAr        String?
-  code             String?
-  discountPercent  Float?
-  targetUrl        String?
-  isActive         Boolean                    @default(true)
-  startsAt         DateTime?
-  expiresAt        DateTime?
-  createdById      String
-  createdAt        DateTime                   @default(now())
-  updatedAt        DateTime                   @updatedAt
-  createdBy        User                       @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  id              String                   @id @default(cuid())
+  kind            NotificationCampaignKind
+  title           String
+  titleAr         String?
+  message         String
+  messageAr       String?
+  code            String?
+  discountPercent Float?
+  targetUrl       String?
+  isActive        Boolean                  @default(true)
+  startsAt        DateTime?
+  expiresAt       DateTime?
+  createdById     String
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+  createdBy       User                     @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([kind, isActive, createdAt])
   @@index([code])
