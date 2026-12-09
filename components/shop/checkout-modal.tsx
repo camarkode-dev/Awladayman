@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatCurrency, cn } from '@/lib/utils';
@@ -314,13 +314,13 @@ export function CheckoutModal({ open, onClose, onSuccess, currency, shopSettings
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/60 p-0 backdrop-blur-sm touch-pan-y sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-0 backdrop-blur-sm touch-pan-y sm:p-4"
       style={{ WebkitOverflowScrolling: 'touch' }}
     >
-      <div className="flex h-[100dvh] max-h-[100dvh] w-full max-w-4xl flex-col overflow-hidden border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 sm:h-[min(90dvh,800px)] sm:rounded-[20px]">
+      <div role="dialog" aria-modal="true" aria-labelledby="checkout-title" className="my-auto flex max-h-[100dvh] min-h-0 w-full max-w-5xl flex-col overflow-hidden border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 sm:max-h-[min(92dvh,900px)] sm:rounded-[20px]">
         <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800">
           <div>
-            <h2 className="text-xl font-black text-gray-900 dark:text-white">إتمام الطلب</h2>
+            <h2 id="checkout-title" className="text-xl font-black text-gray-900 dark:text-white">إتمام الطلب</h2>
             <p className="text-xs text-gray-500">يُسجّل الطلب بانتظار مراجعة الدفع</p>
           </div>
           <button onClick={onClose} className="rounded-xl p-2 text-gray-400 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800">
@@ -328,7 +328,7 @@ export function CheckoutModal({ open, onClose, onSuccess, currency, shopSettings
           </button>
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(180px,40dvh)] overflow-hidden overscroll-contain touch-pan-y lg:grid-cols-[1.15fr_0.85fr] lg:grid-rows-1" style={{ WebkitOverflowScrolling: 'touch' }}>
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto overscroll-contain touch-pan-y lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)] lg:grid-rows-1" style={{ WebkitOverflowScrolling: 'touch' }}>
           <div className="min-h-0 overflow-y-auto p-5 overscroll-contain">
             <div className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
