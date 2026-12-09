@@ -85,17 +85,16 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/apple-icon.');
 
   const isPublicApi =
-    pathname.startsWith('/api/auth') ||
+    pathname === '/api/auth/login' ||
+    pathname === '/api/auth/me' ||
+    pathname === '/api/auth/logout' ||
     pathname.startsWith('/api/setup') ||
     pathname.startsWith('/api/shop');
 
   if (isPublicPath || isPublicApi) {
-    // Authenticated user trying to go to /login → send to dashboard
-    // BUT: /register is always accessible regardless of auth state
-    // because the user may be authenticated (Supabase) but not yet provisioned (Prisma)
-    if (user && pathname.startsWith('/login')) {
-      return NextResponse.redirect(new URL('/dashboard', request.url));
-    }
+    // Let the login page resolve the database role before routing. Supabase
+    // Auth users include both customers and staff, so middleware cannot send
+    // every authenticated user to the dashboard.
     return supabaseResponse;
   }
 

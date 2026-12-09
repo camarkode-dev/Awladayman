@@ -111,7 +111,7 @@ export default function UsersPage() {
   };
 
   const handleDelete = async (user: User) => {
-    if (!confirm(`حذف نهائي لحساب ${user.firstName} ${user.lastName}؟\nلن يتمكن من تسجيل الدخول مجدداً وسيُحفظ سجل مبيعاته.`)) return;
+    if (!confirm(`حذف نهائي لحساب ${user.firstName} ${user.lastName} من النظام وSupabase؟\nسيُمنع من تسجيل الدخول، وستبقى سجلات المبيعات والفواتير والتدقيق دون ربطها بهذا الحساب.`)) return;
     try {
       await apiClient.delete(`/users/${user.id}`);
       toast.success('تم الحذف');

@@ -14,7 +14,7 @@ model Sale {
   invoiceNumber  String         @unique
   offlineId      String?        @unique
   branchId       String
-  userId         String
+  userId         String?
   customerId     String?
   status         SaleStatus     @default(COMPLETED)
   paymentMethod  PaymentMethod  @default(CASH)
@@ -30,7 +30,7 @@ model Sale {
   updatedAt      DateTime       @updatedAt
   branch         Branch         @relation(fields: [branchId], references: [id])
   customer       Customer?      @relation(fields: [customerId], references: [id])
-  user           User           @relation(fields: [userId], references: [id])
+  user           User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   items          SaleItem[]
   payments       Payment[]
   creditInvoice  CreditInvoice?
@@ -284,9 +284,9 @@ model StockTransfer {
   toBranchId   String
   status       StockTransferStatus @default(COMPLETED)
   notes        String?
-  createdById  String
+  createdById  String?
   createdAt    DateTime            @default(now())
-  createdBy    User                @relation(fields: [createdById], references: [id])
+  createdBy    User?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
   fromBranch   Branch              @relation("TransferFrom", fields: [fromBranchId], references: [id])
   toBranch     Branch              @relation("TransferTo", fields: [toBranchId], references: [id])
   items        StockTransferItem[]
@@ -328,7 +328,7 @@ model CreditInvoice {
   saleId          String                @unique
   branchId        String
   customerId      String
-  userId          String
+  userId          String?
   totalAmount     Float
   paidAmount      Float                 @default(0)
   remainingAmount Float
@@ -339,7 +339,7 @@ model CreditInvoice {
   sale            Sale                  @relation(fields: [saleId], references: [id], onDelete: Cascade)
   branch          Branch                @relation(fields: [branchId], references: [id])
   customer        Customer              @relation(fields: [customerId], references: [id])
-  user            User                  @relation(fields: [userId], references: [id])
+  user            User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
   payments        CreditPayment[]
   transactions    CustomerTransaction[]
 
@@ -353,7 +353,7 @@ model CreditPayment {
   creditInvoiceId  String
   customerId       String
   branchId         String?
-  userId           String
+  userId           String?
   amount           Float
   method           PaymentMethod
   referenceNumber  String?
@@ -364,7 +364,7 @@ model CreditPayment {
   creditInvoice    CreditInvoice @relation(fields: [creditInvoiceId], references: [id], onDelete: Cascade)
   customer         Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
   branch           Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  user             User          @relation(fields: [userId], references: [id])
+  user             User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([creditInvoiceId, createdAt])
   @@index([customerId, createdAt])
@@ -450,10 +450,10 @@ model NotificationCampaign {
   isActive        Boolean                  @default(true)
   startsAt        DateTime?
   expiresAt       DateTime?
-  createdById     String
+  createdById     String?
   createdAt       DateTime                 @default(now())
   updatedAt       DateTime                 @updatedAt
-  createdBy       User                     @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdBy       User?                    @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([kind, isActive, createdAt])
   @@index([code])
@@ -557,14 +557,14 @@ model ShopOrderItem {
 
 model AuditLog {
   id        String   @id @default(cuid())
-  userId    String
+  userId    String?
   action    String
   entity    String
   entityId  String?
   metadata  Json?
   ipAddress String?
   createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id])
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([entity, entityId])

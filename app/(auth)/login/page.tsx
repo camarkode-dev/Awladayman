@@ -13,11 +13,30 @@ import { Eye, EyeOff, Home, LogIn, ShieldCheck, Wifi, WifiOff } from 'lucide-rea
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, isLoading } = useAuthStore();
+  const { login, initialize, isInitialized, isLoading, user } = useAuthStore();
   const { isOnline } = useSettingsStore();
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPass, setShowPass] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  useEffect(() => {
+    void initialize();
+  }, [initialize]);
+
+  useEffect(() => {
+    if (!isInitialized || !user) return;
+    const params = new URLSearchParams(window.location.search);
+    const destination = params.get('redirectTo');
+    const safeDestination = destination && destination.startsWith('/') && !destination.startsWith('//') && !destination.includes('\\')
+      ? destination
+      : null;
+    const roleHome = user.role === 'CUSTOMER' ? '/' : '/dashboard';
+    const returnPath = safeDestination && safeDestination !== '/login' && safeDestination !== '/register'
+      ? safeDestination
+      : roleHome;
+    const destinationAllowedForRole = user.role !== 'CUSTOMER' || (!returnPath.startsWith('/dashboard') && !returnPath.startsWith('/pos'));
+    router.replace(destinationAllowedForRole ? returnPath : '/');
+  }, [isInitialized, router, user]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -36,7 +55,17 @@ export default function LoginPage() {
     try {
       await login(form.email.trim(), form.password);
       toast.success('تم تسجيل الدخول بنجاح');
-      router.replace(useAuthStore.getState().user?.role === 'CUSTOMER' ? '/' : '/dashboard');
+      const signedInUser = useAuthStore.getState().user;
+      const params = new URLSearchParams(window.location.search);
+      const destination = params.get('redirectTo');
+      const safeDestination = destination && destination.startsWith('/') && !destination.startsWith('//') && !destination.includes('\\')
+        ? destination
+        : null;
+      const roleHome = signedInUser?.role === 'CUSTOMER' ? '/' : '/dashboard';
+      const returnPath = safeDestination && safeDestination !== '/login' && safeDestination !== '/register'
+        ? safeDestination
+        : roleHome;
+      router.replace(signedInUser?.role === 'CUSTOMER' && (returnPath.startsWith('/dashboard') || returnPath.startsWith('/pos')) ? '/' : returnPath);
     } catch (error: any) {
       toast.error(error?.message || 'تعذر تسجيل الدخول. تحقق من بياناتك وحاول مجددًا.');
     }
@@ -49,7 +78,7 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/dashboard')}`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/login')}`,
         },
       });
       if (error) throw error;
@@ -176,9 +205,9 @@ export default function LoginPage() {
             </div>
 
             <div className="mt-5 text-center text-sm text-gray-500">
-              Need an account?{' '}
+              ليس لديك حساب؟{' '}
               <Link href="/register" className="font-bold text-brand-600 transition-colors hover:text-brand-700 dark:text-brand-300">
-                Create account
+                إنشاء حساب جديد
               </Link>
             </div>
           </section>

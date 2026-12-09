@@ -23,6 +23,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmationPending, setConfirmationPending] = useState(false);
 
   useScrollLock({ enabled: open });
 
@@ -39,7 +40,12 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
       setBusy(true);
       if (mode === 'register') {
         const result = await useAuthStore.getState().registerCustomer({ firstName, lastName, email: email.trim(), password });
-        toast.success(result.confirmationRequired ? 'تحقق من بريدك الإلكتروني لتأكيد الحساب.' : 'تم إنشاء الحساب وتسجيل الدخول.');
+        if (result.confirmationRequired) {
+          setConfirmationPending(true);
+          toast.success('أرسلنا رابط التأكيد. افتحه للعودة إلى المتجر بحسابك.');
+          return;
+        }
+        toast.success('تم إنشاء الحساب وتسجيل الدخول.');
       } else {
         await login(email.trim(), password);
         toast.success('تم تسجيل الدخول بنجاح.');
@@ -79,8 +85,8 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800">
           <div>
-            <h2 className="text-lg font-black text-gray-900 dark:text-white">تسجيل الدخول</h2>
-            <p className="text-xs text-gray-500">يظهر عند إتمام الشراء فقط</p>
+            <h2 className="text-lg font-black text-gray-900 dark:text-white">{mode === 'register' ? 'إنشاء حساب عميل' : mode === 'google' ? 'المتابعة باستخدام Google' : 'تسجيل الدخول'}</h2>
+            <p className="text-xs text-gray-500">{mode === 'register' ? 'أنشئ حسابًا لمتابعة طلباتك بسهولة.' : 'يظهر عند إتمام الشراء فقط'}</p>
           </div>
           <button onClick={onClose} className="rounded-xl p-2 text-gray-400 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800">
             <X size={18} />
@@ -99,7 +105,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
             >
               بريد وكلمة مرور
             </button>
-            <button type="button" onClick={() => setMode('register')} className={cn('rounded-xl px-2 py-2 text-xs font-semibold transition-colors', mode === 'register' ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-900 dark:text-white' : 'text-gray-500')}>إنشاء حساب</button>
+            <button type="button" onClick={() => { setMode('register'); setConfirmationPending(false); }} className={cn('rounded-xl px-2 py-2 text-xs font-semibold transition-colors', mode === 'register' ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-900 dark:text-white' : 'text-gray-500')}>إنشاء حساب</button>
             <button
               type="button"
               onClick={() => setMode('google')}
@@ -113,7 +119,13 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           </div>
 
           {mode !== 'google' ? (
-            <form onSubmit={handleLogin} className="space-y-4">
+            confirmationPending ? (
+              <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-7 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+                <p className="font-black">باقي خطوة واحدة لإكمال التسجيل</p>
+                <p>أرسلنا رابط تأكيد الحساب إلى بريدك الإلكتروني. افتح الرابط من هذا الجهاز، وسيتم تأكيد الحساب وإعادتك إلى المتجر مسجّلًا. لا تحتاج إلى تسجيل الدخول مرة أخرى.</p>
+                <button type="button" onClick={() => { setConfirmationPending(false); setMode('register'); }} className="font-bold underline underline-offset-4">تعديل بيانات التسجيل</button>
+              </div>
+            ) : <form onSubmit={handleLogin} className="space-y-4">
               {mode === 'register' && <div className="grid grid-cols-2 gap-3"><div><label className="label">الاسم الأول</label><input className="input" value={firstName} onChange={(event) => setFirstName(event.target.value)} required maxLength={80} autoComplete="given-name" /></div><div><label className="label">اسم العائلة</label><input className="input" value={lastName} onChange={(event) => setLastName(event.target.value)} required maxLength={80} autoComplete="family-name" /></div></div>}
               <div>
                 <label className="label">البريد الإلكتروني</label>
@@ -158,7 +170,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
                 className="btn-brand flex w-full items-center justify-center gap-2 py-3 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {busy || isLoading ? <Loader2 size={18} className="animate-spin" /> : null}
-                دخول
+                {mode === 'register' ? 'إنشاء حساب' : 'دخول'}
               </button>
             </form>
           ) : (

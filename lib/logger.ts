@@ -63,7 +63,7 @@ export async function logApiError(
   try {
     await prisma.auditLog.create({
       data: {
-        userId: context.userId || 'system',
+        userId: context.userId || null,
         action: 'ERROR',
         entity: 'api',
         entityId: context.path,

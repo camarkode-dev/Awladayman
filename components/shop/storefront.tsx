@@ -241,6 +241,7 @@ export function ShopStorefront({ initialCategoryId, pageTitle, pageDescription }
 
   useEffect(() => {
     if (!searchOpen) return;
+    const trigger = searchButtonRef.current;
     searchInputRef.current?.focus();
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setSearchOpen(false);
@@ -248,7 +249,7 @@ export function ShopStorefront({ initialCategoryId, pageTitle, pageDescription }
     window.addEventListener('keydown', closeOnEscape);
     return () => {
       window.removeEventListener('keydown', closeOnEscape);
-      searchButtonRef.current?.focus();
+      trigger?.focus();
     };
   }, [searchOpen]);
 
@@ -536,8 +537,8 @@ export function ShopStorefront({ initialCategoryId, pageTitle, pageDescription }
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent sm:bg-gradient-to-r sm:from-black/85 sm:via-black/40 sm:to-transparent" />
             <div className="absolute inset-0 flex flex-col items-center justify-end px-5 pb-12 text-center text-white sm:inset-y-0 sm:end-0 sm:w-[56%] sm:items-start sm:justify-center sm:p-8 sm:text-start lg:w-1/2 lg:p-12">
               <span className="rounded-full border border-white/30 bg-black/25 px-3 py-1 text-[11px] font-bold backdrop-blur sm:text-xs">عرض مميز</span>
-              <h2 className="mt-2 line-clamp-2 max-w-full text-xl font-black leading-tight sm:mt-3 sm:text-4xl lg:text-5xl">{banner.title}</h2>
-              {banner.description ? <p className="mt-2 line-clamp-2 max-w-xl text-xs leading-5 text-white/90 sm:mt-3 sm:text-sm sm:leading-6 lg:text-base lg:leading-7">{banner.description}</p> : null}
+              <h2 className="mt-2 line-clamp-2 max-w-full text-xl font-black leading-tight sm:mt-3 sm:text-2xl md:text-4xl lg:text-5xl">{banner.title}</h2>
+              {banner.description ? <p className="mt-2 line-clamp-2 max-w-xl text-xs leading-5 text-white/90 sm:mt-3 sm:text-xs sm:leading-5 md:text-sm md:leading-6 lg:text-base lg:leading-7">{banner.description}</p> : null}
               {banner.buttonText ? <span className="mt-3 inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-black text-white shadow-lg sm:mt-5 sm:min-h-11 sm:py-3 sm:text-sm">{banner.buttonText}</span> : null}
             </div>
           </>;

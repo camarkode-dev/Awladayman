@@ -13,9 +13,11 @@ import { GoogleMark } from '@/components/common/GoogleMark';
 const PENDING_GOOGLE_SETUP = 'cashier_google_setup';
 
 function PublicRegister() {
+  const router = useRouter();
   const registerCustomer = useAuthStore((state) => state.registerCustomer);
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '' });
   const [busy, setBusy] = useState(false);
+  const [confirmationEmail, setConfirmationEmail] = useState('');
   const continueWithGoogle = async () => {
     setBusy(true);
     try {
@@ -35,17 +37,29 @@ function PublicRegister() {
     setBusy(true);
     try {
       const result = await registerCustomer(form);
-      toast.success(
-        result.confirmationRequired
-          ? 'تحقق من بريدك الإلكتروني لتأكيد الحساب.'
-          : 'تم إنشاء الحساب وتسجيل الدخول.',
-      );
+      if (result.confirmationRequired) {
+        setConfirmationEmail(form.email.trim());
+        toast.success('أرسلنا رابط تأكيد الحساب إلى بريدك الإلكتروني.');
+      } else {
+        toast.success('تم إنشاء الحساب وتسجيل الدخول.');
+        router.replace('/');
+      }
     } catch (error: any) {
       toast.error(error?.message || 'تعذر إنشاء الحساب.');
     } finally {
       setBusy(false);
     }
   };
+
+  if (confirmationEmail) return (
+    <div className="text-center">
+      <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950"><CheckCircle size={28}/></div>
+      <h1 className="text-xl font-black">أكد بريدك الإلكتروني</h1>
+      <p className="mt-2 text-sm leading-7 text-gray-500">أرسلنا رابط تأكيد إلى <span dir="ltr" className="font-bold text-gray-700 dark:text-gray-200">{confirmationEmail}</span>. افتح الرابط من هذا الجهاز وسيتم تأكيد الحساب وإعادتك إلى المتجر مسجّلًا، من دون الحاجة إلى تسجيل الدخول مرة أخرى.</p>
+      <Link href="/" className="btn-brand mt-5 flex w-full items-center justify-center py-3">العودة إلى المتجر</Link>
+      <button type="button" onClick={() => setConfirmationEmail('')} className="mt-3 text-sm font-semibold text-gray-500 hover:text-brand-600">استخدام بريد إلكتروني آخر</button>
+    </div>
+  );
 
   return (
     <section>
@@ -339,7 +353,14 @@ export default function RegisterPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('error') === 'google') { toast.error('Google sign-in failed. Please try again.'); params.delete('error'); const query = params.toString(); window.history.replaceState({}, '', window.location.pathname + (query ? `?${query}` : '')); }
+    const authError = params.get('error');
+    if (authError === 'google') toast.error('تعذر إكمال الدخول عبر Google. حاول مرة أخرى.');
+    if (authError === 'confirmation') toast.error('تعذر تأكيد البريد. افتح أحدث رابط تأكيد وصلك أو أنشئ الحساب مجددًا.');
+    if (authError) {
+      params.delete('error');
+      const query = params.toString();
+      window.history.replaceState({}, '', window.location.pathname + (query ? `?${query}` : ''));
+    }
     fetch('/api/setup/status')
       .then((res) => res.json())
       .then((data) => setStatus(data?.data?.needsSetup ? 'setup' : 'contact'))
