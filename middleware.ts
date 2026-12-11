@@ -19,6 +19,16 @@ export async function middleware(request: NextRequest) {
   // an authentication gate. In particular, storefront logos must load for guests.
   if (isStaticAsset) return NextResponse.next();
 
+  // Public documents and crawler endpoints should never depend on a Supabase session.
+  if (
+    pathname === '/' ||
+    pathname === '/privacy' ||
+    pathname === '/sitemap.xml' ||
+    pathname === '/robots.txt'
+  ) {
+    return NextResponse.next();
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(

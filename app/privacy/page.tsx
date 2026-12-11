@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { publicMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = publicMetadata({
-  title: 'سياسة الخصوصية',
+  title: 'Privacy Policy | سياسة الخصوصية',
   description: 'اطلع على سياسة الخصوصية الخاصة ببيانات العملاء وطريقة استخدامها في متجر أولاد أيمن للأدوات المنزلية.',
   path: '/privacy',
 });
@@ -41,7 +41,7 @@ export default function PrivacyPage() {
   return (
     <StoreInfoPage
       eyebrow="خصوصيتك تهمنا"
-      title="سياسة الخصوصية"
+      title="Privacy Policy | سياسة الخصوصية"
       description="تشرح هذه الصفحة البيانات التي قد يقدمها العميل وكيف يستخدمها متجر أولاد أيمن لإتمام الطلبات وخدمة العملاء."
       icon={LockKeyhole}
     >

@@ -3,6 +3,14 @@
   "buildCommand": "prisma generate && next build",
   "installCommand": "npm install --include=dev",
   "outputDirectory": ".next",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "awladayman.store" }],
+      "destination": "https://www.awladayman.store/:path*",
+      "statusCode": 301
+    }
+  ],
   "headers": [
     {
       "source": "/sw.js",
