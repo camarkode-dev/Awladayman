@@ -30,8 +30,19 @@ async function request<T = any>(
 
   if (res.status === 401) {
     const supabase = createClient();
-    await supabase.auth.signOut();
-    window.location.href = '/login';
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      const message = json?.error && json.error !== 'Unauthorized'
+        ? json.error
+        : 'لا تملك صلاحية الوصول إلى هذا المحتوى.';
+      throw new Error(message);
+    }
+
+    await supabase.auth.signOut({ scope: 'local' });
+    const loginUrl = new URL('/login', window.location.origin);
+    const returnTo = `${window.location.pathname}${window.location.search}`;
+    if (returnTo !== '/login') loginUrl.searchParams.set('redirectTo', returnTo);
+    window.location.assign(loginUrl.toString());
     throw new Error('انتهت الجلسة. يرجى تسجيل الدخول مجدداً.');
   }
 

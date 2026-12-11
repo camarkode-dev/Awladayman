@@ -258,7 +258,7 @@ export function ShopStorefront({ initialCategoryId, pageTitle, pageDescription }
   }, [loadCatalog]);
 
   useEffect(() => {
-    if (!user) {
+    if (!user || user.role === 'CUSTOMER') {
       setShopNotifications([]);
       setUnreadNotifications(0);
       return;
@@ -293,7 +293,10 @@ export function ShopStorefront({ initialCategoryId, pageTitle, pageDescription }
   }, [user]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.role === 'CUSTOMER') {
+      setUnreadNotifications(0);
+      return;
+    }
 
     let active = true;
     const loadUnread = async () => {

@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
 
-export const DEFAULT_SITE_URL = 'https://awlad-ayman.vercel.app';
+export const DEFAULT_SITE_URL = 'https://www.awladayman.store';
 
 export function getSiteUrl() {
   const configured =
     process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/?$/, '') ||
     DEFAULT_SITE_URL;
 
   try {
