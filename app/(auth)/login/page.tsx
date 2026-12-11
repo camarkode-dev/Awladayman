@@ -74,11 +74,22 @@ export default function LoginPage() {
   const handleGoogleLogin = async () => {
     try {
       setGoogleLoading(true);
+      const requestedDestination = new URLSearchParams(window.location.search).get('redirectTo');
+      const safeDestination = requestedDestination && requestedDestination.startsWith('/') && !requestedDestination.startsWith('//') && !requestedDestination.includes('\\')
+        ? requestedDestination
+        : null;
+      const loginUrl = new URL('/login', window.location.origin);
+      if (safeDestination && safeDestination !== '/login' && safeDestination !== '/register') {
+        loginUrl.searchParams.set('redirectTo', safeDestination);
+      }
+      const callbackUrl = new URL('/auth/callback', window.location.origin);
+      callbackUrl.searchParams.set('next', `${loginUrl.pathname}${loginUrl.search}`);
+
       const supabase = createClient();
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/login')}`,
+          redirectTo: callbackUrl.toString(),
         },
       });
       if (error) throw error;

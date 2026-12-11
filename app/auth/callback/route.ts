@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { getSupabasePublicKey } from '@/lib/supabase/env';
+import { logger } from '@/lib/logger';
 
 function safeNextPath(value: string | null) {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/login';
@@ -31,15 +32,17 @@ export async function GET(req: NextRequest) {
         },
       );
       const { error } = await supabase.auth.exchangeCodeForSession(code);
-      if (!error) return response;
-    } catch {
-      // Return the user to the page that started OAuth with a generic error.
+      if (error) throw error;
+      return response;
+    } catch (error) {
+      logger.error('[auth/callback] Failed to exchange OAuth code', error);
     }
   }
 
+  const isLoginPath = nextPath === '/login' || nextPath.startsWith('/login?');
   const failedPath = nextPath.startsWith('/register') || nextPath === '/' ? '/register' : nextPath.startsWith('/dashboard') ? '/login' : nextPath;
   const failureUrl = new URL(failedPath, requestUrl.origin);
   failureUrl.searchParams.delete('oauth');
-  failureUrl.searchParams.set('error', nextPath === '/login' || nextPath.startsWith('/dashboard') ? 'google' : 'confirmation');
+  failureUrl.searchParams.set('error', isLoginPath || nextPath.startsWith('/dashboard') ? 'google' : 'confirmation');
   return NextResponse.redirect(failureUrl);
 }
