@@ -14,6 +14,7 @@ import {
   Phone,
   RefreshCw,
   ShieldCheck,
+  UserRound,
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -88,6 +89,20 @@ export function StoreMenu({ open, onClose, canAccessDashboard, onLogin }: StoreM
               لوحة التحكم
             </button>
           )}
+
+          {user ? (
+            <Link
+              href="/profile"
+              onClick={onClose}
+              className="mb-3 flex items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 transition-colors hover:bg-brand-50 dark:border-brand-900 dark:bg-brand-950/50 dark:hover:bg-brand-950"
+            >
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-600 text-white"><UserRound size={20} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-bold text-brand-700 dark:text-brand-300">الملف الشخصي</span>
+                <span className="mt-0.5 block truncate text-sm font-black text-gray-900 dark:text-white">{[user.firstName, user.lastName].filter(Boolean).join(' ') || user.email}</span>
+              </span>
+            </Link>
+          ) : null}
 
           {links.map((item) => {
             const Icon = item.icon;

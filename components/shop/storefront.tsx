@@ -224,6 +224,22 @@ export function ShopStorefront({ initialCategoryId, pageTitle, pageDescription }
   }, [initialize]);
 
   useEffect(() => {
+    const handleOpenCart = () => setCartOpen(true);
+    window.addEventListener('awlad:shop-open-cart', handleOpenCart);
+    return () => window.removeEventListener('awlad:shop-open-cart', handleOpenCart);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('openCart') !== '1') return;
+    params.delete('openCart');
+    const query = params.toString();
+    window.history.replaceState({}, '', window.location.pathname + (query ? `?${query}` : ''));
+    setCartOpen(true);
+  }, [mounted]);
+
+  useEffect(() => {
     if (!mounted || !isInitialized) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('assistantCheckout') !== '1') return;

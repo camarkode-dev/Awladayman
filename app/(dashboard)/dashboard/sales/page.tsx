@@ -8,7 +8,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 import { useSettingsStore } from '@/stores/settings.store';
-import { thermalPrinter } from '@/lib/printing';
+import { isAppleMobileDevice, printReceiptInSystemDialog, thermalPrinter } from '@/lib/printing';
 import { apiClient } from '@/lib/api';
 import { extractPaymentReceiptImage, stripPaymentReceiptImage } from '@/lib/payment-receipt';
 
@@ -66,8 +66,9 @@ export default function SalesPage() {
       const updated = res?.data || res;
       toast.success('تم الاسترداد');
       setRefundSale(null);
-      // Print refund receipt
-      const printResult = await thermalPrinter.printReceipt({
+      // iOS requires a direct user gesture to present its system print panel.
+      // Do not start an automatic popup after the async refund request finishes.
+      const refundReceipt = {
         storeName: tenant?.name || '',
         storeNameAr: tenant?.nameAr || tenant?.name || '',
         logoUrl: tenant?.logo || '/logo-mark.png',
@@ -96,8 +97,13 @@ export default function SalesPage() {
         paperSize: cashierPrinter.paperWidth,
         isRefund: true,
         refundReason: refundReason.trim(),
-      }, cashierPrinter);
-      if (!printResult.ok) toast.error(printResult.message);
+      };
+      if (isAppleMobileDevice()) {
+        toast('تم حفظ الاسترداد. لم يُطبع إيصال الاسترداد تلقائياً على iPhone أو iPad.');
+      } else {
+        const printResult = await thermalPrinter.printReceipt(refundReceipt, cashierPrinter);
+        if (!printResult.ok) toast.error(printResult.message);
+      }
       load();
     } catch (err: any) {
       toast.error(err?.message || 'تعذر الاسترداد');
@@ -109,7 +115,7 @@ export default function SalesPage() {
   const handlePrint = async (s: any) => {
     setPrinting(s.id);
     try {
-      const printResult = await thermalPrinter.printReceipt({
+      const receiptData = {
         storeName: tenant?.name || '',
         storeNameAr: tenant?.nameAr || tenant?.name || '',
         logoUrl: tenant?.logo || '/logo-mark.png',
@@ -136,7 +142,10 @@ export default function SalesPage() {
         paymentMethod: s.payments?.length ? summarizePaymentMethods(s.payments) : s.paymentMethod || 'CASH',
         currency: cur,
         paperSize: cashierPrinter.paperWidth,
-      }, cashierPrinter);
+      };
+      const printResult = isAppleMobileDevice()
+        ? printReceiptInSystemDialog(receiptData, cashierPrinter.paperWidth)
+        : await thermalPrinter.printReceipt(receiptData, cashierPrinter);
       if (printResult.ok) toast.success(printResult.message);
       else toast.error(printResult.message);
     } catch (error: any) {

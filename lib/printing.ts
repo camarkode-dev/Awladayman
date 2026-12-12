@@ -54,7 +54,7 @@ export interface PrinterPreferences {
 
 export interface PrintResult {
   ok: boolean;
-  status: 'printed' | 'skipped' | 'failed';
+  status: 'printed' | 'ready' | 'skipped' | 'failed';
   message: string;
 }
 
@@ -66,6 +66,7 @@ export interface BluetoothPrinterDetails {
 const ESC = 0x1b;
 const GS = 0x1d;
 const BLUETOOTH_PRINTER_SERVICES = [0x18f0, 0xffe0, 0xff00];
+let activeSystemPrintWindow: Window | null = null;
 
 export function isAppleMobileDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -136,6 +137,146 @@ function paymentLabel(method: string): string {
 
 function money(value: number, currency = 'EGP') {
   return `${value.toFixed(2)} ${currency}`;
+}
+
+function escapeReceiptHtml(value: unknown) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] || character);
+}
+
+/**
+ * iOS browsers do not expose Web Bluetooth or WebUSB. Render the receipt as
+ * ordinary HTML and hand it to the system print sheet (AirPrint) instead of
+ * attempting the configured ESC/POS transport.
+ */
+export function printReceiptInSystemDialog(data: ReceiptData, paperWidth: '58mm' | '80mm' = data.paperSize || '80mm'): PrintResult {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return { ok: false, status: 'failed', message: 'الطباعة عبر النظام متاحة من المتصفح فقط.' };
+  }
+
+  if (activeSystemPrintWindow && !activeSystemPrintWindow.closed) {
+    activeSystemPrintWindow.focus();
+    return { ok: false, status: 'skipped', message: 'هناك نافذة طباعة مفتوحة بالفعل. أكّد الطباعة أو أغلقها أولاً.' };
+  }
+
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    return {
+      ok: false,
+      status: 'failed',
+      message: 'منع المتصفح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
+    };
+  }
+  activeSystemPrintWindow = printWindow;
+
+  const currency = escapeReceiptHtml(data.currency || 'EGP');
+  const amount = (value: number) => `${new Intl.NumberFormat('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))} ${currency}`;
+  let logoUrl = '';
+  try {
+    if (data.logoUrl) {
+      const parsedLogoUrl = new URL(data.logoUrl, window.location.origin);
+      if (['https:', 'http:', 'data:'].includes(parsedLogoUrl.protocol)) logoUrl = parsedLogoUrl.toString();
+    }
+  } catch {
+    logoUrl = '';
+  }
+  const logo = logoUrl ? `<img class="logo" src="${escapeReceiptHtml(logoUrl)}" alt="شعار المتجر">` : '';
+  const items = data.items.map((item) => `
+    <tr>
+      <td class="item-name">${escapeReceiptHtml(item.nameAr || item.name)}<small>${escapeReceiptHtml(item.quantity)} × ${amount(item.unitPrice)}</small></td>
+      <td class="item-total">${amount(item.total)}</td>
+    </tr>`).join('');
+  const summary = [
+    `<div><span>المجموع الفرعي</span><span>${amount(data.subtotal)}</span></div>`,
+    data.discountAmount ? `<div><span>الخصم</span><span>− ${amount(data.discountAmount)}</span></div>` : '',
+    data.taxAmount ? `<div><span>الضريبة</span><span>${amount(data.taxAmount)}</span></div>` : '',
+    `<div class="grand-total"><strong>الإجمالي</strong><strong>${amount(data.total)}</strong></div>`,
+    `<div><span>المدفوع</span><span>${amount(data.paidAmount)}</span></div>`,
+    data.changeAmount ? `<div><span>الباقي</span><span>${amount(data.changeAmount)}</span></div>` : '',
+    data.remainingAmount ? `<div><span>المتبقي</span><span>${amount(data.remainingAmount)}</span></div>` : '',
+  ].join('');
+  const safePaperWidth = paperWidth === '58mm' ? '58mm' : '80mm';
+  const html = `<!doctype html>
+    <html lang="ar" dir="rtl">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>فاتورة ${escapeReceiptHtml(data.invoiceNumber)}</title>
+        <style>
+          @page { margin: 3mm; }
+          * { box-sizing: border-box; }
+          html, body { margin: 0; padding: 0; color: #111; background: #fff; font-family: -apple-system, BlinkMacSystemFont, "Geeza Pro", "Noto Sans Arabic", Arial, sans-serif; font-size: 11px; line-height: 1.55; }
+          body { width: 100%; }
+          main { width: 100%; max-width: ${safePaperWidth === '58mm' ? '52mm' : '74mm'}; margin: 0 auto; padding: 2mm 0; }
+          header { text-align: center; padding-bottom: 8px; border-bottom: 1px dashed #666; }
+          .logo { display: block; width: 42px; height: 42px; object-fit: contain; margin: 0 auto 5px; }
+          h1 { margin: 0; font-size: 16px; }
+          .muted { color: #555; }
+          .meta { padding: 8px 0; border-bottom: 1px dashed #666; }
+          .meta p { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
+          table { width: 100%; border-collapse: collapse; margin: 7px 0; }
+          th { border-bottom: 1px solid #333; text-align: right; }
+          th, td { padding: 4px 1px; vertical-align: top; }
+          .item-total { text-align: left; white-space: nowrap; }
+          .item-name { font-weight: 600; }
+          small { display: block; color: #555; font-size: 10px; }
+          .summary { border-top: 1px dashed #666; padding-top: 6px; }
+          .summary div { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; }
+          .grand-total { border-top: 1px solid #222; padding-top: 5px; font-size: 14px; }
+          footer { margin-top: 9px; padding-top: 7px; border-top: 1px dashed #666; text-align: center; white-space: pre-wrap; }
+          @media screen { body { padding: 12px; } main { padding: 12px; border: 1px solid #ddd; } }
+        </style>
+      </head>
+      <body>
+        <main>
+          <header>
+            ${logo}
+            <h1>${escapeReceiptHtml(data.storeNameAr || data.storeName)}</h1>
+            ${data.storeAddress ? `<div class="muted">${escapeReceiptHtml(data.storeAddress)}</div>` : ''}
+            ${data.storePhone ? `<div class="muted">هاتف: ${escapeReceiptHtml(data.storePhone)}</div>` : ''}
+          </header>
+          <section class="meta">
+            <p><span>رقم الفاتورة</span><strong>${escapeReceiptHtml(data.invoiceNumber)}</strong></p>
+            <p><span>التاريخ</span><span>${escapeReceiptHtml(data.date)}</span></p>
+            <p><span>الكاشير</span><span>${escapeReceiptHtml(data.cashierName)}</span></p>
+            ${data.customerName ? `<p><span>العميل</span><span>${escapeReceiptHtml(data.customerName)}</span></p>` : ''}
+            ${data.customerPhone ? `<p><span>الهاتف</span><span>${escapeReceiptHtml(data.customerPhone)}</span></p>` : ''}
+          </section>
+          <table><thead><tr><th>المنتج والكمية</th><th class="item-total">الإجمالي</th></tr></thead><tbody>${items}</tbody></table>
+          <section class="summary">${summary}<div><span>طريقة الدفع</span><span>${escapeReceiptHtml(data.paymentMethod)}</span></div></section>
+          ${data.isRefund ? `<footer>إيصال استرداد${data.refundReason ? `<br>${escapeReceiptHtml(data.refundReason)}` : ''}</footer>` : ''}
+          ${data.footer ? `<footer>${escapeReceiptHtml(data.footer)}</footer>` : ''}
+        </main>
+      </body>
+    </html>`;
+
+  try {
+    printWindow.opener = null;
+    printWindow.addEventListener('afterprint', () => {
+      if (activeSystemPrintWindow === printWindow) activeSystemPrintWindow = null;
+    }, { once: true });
+    printWindow.addEventListener('load', () => {
+      const ready = printWindow.document.fonts?.ready || Promise.resolve();
+      void ready.then(() => printWindow.setTimeout(() => {
+        if (printWindow.closed) return;
+        printWindow.focus();
+        printWindow.print();
+      }, 150));
+    }, { once: true });
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+    return { ok: true, status: 'ready', message: 'تم فتح نافذة الطباعة. اختر الطابعة وأكّد إرسال الفاتورة.' };
+  } catch {
+    if (activeSystemPrintWindow === printWindow) activeSystemPrintWindow = null;
+    printWindow.close();
+    return { ok: false, status: 'failed', message: 'تعذر تجهيز الفاتورة لنافذة الطباعة.' };
+  }
 }
 
 function normalizePrinter(config?: Partial<PrinterConfig> | PrinterPreferences): PrinterConfig {

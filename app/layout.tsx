@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast';
 import { ServiceWorkerRegistrar } from '@/components/common/ServiceWorkerRegistrar';
 import { InstallPrompt } from '@/components/common/InstallPrompt';
 import { ShoppingAssistant } from '@/components/shop/ShoppingAssistant';
+import { ShopMobileNavigation } from '@/components/shop/ShopMobileNavigation';
 import { absoluteUrl, getSiteUrl } from '@/lib/seo';
 import './globals.css';
 
@@ -95,7 +96,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
           <ServiceWorkerRegistrar />
           <InstallPrompt />
-          {children}
+          <ShopMobileNavigation>{children}</ShopMobileNavigation>
           <ShoppingAssistant />
           <Toaster
             position="top-center"

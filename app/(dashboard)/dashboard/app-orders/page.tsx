@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { formatCurrency, formatDate, getPaymentMethodLabel } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settings.store';
-import { thermalPrinter, type ReceiptData } from '@/lib/printing';
+import { isAppleMobileDevice, printReceiptInSystemDialog, thermalPrinter, type ReceiptData } from '@/lib/printing';
 import { Loader2, Search, Eye, CheckCircle2, XCircle, Download, Image as ImageIcon, ClipboardList, Filter, Copy, ChevronRight, Printer } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -258,9 +258,11 @@ export default function AppOrdersPage() {
         footer: 'شكراً لشرائك من أولاد أيمن',
         currency: currency || 'EGP',
       };
-      const result = await thermalPrinter.printReceipt(receiptData, cashierPrinter);
+      const result = isAppleMobileDevice()
+        ? printReceiptInSystemDialog(receiptData, cashierPrinter.paperWidth)
+        : await thermalPrinter.printReceipt(receiptData, cashierPrinter);
       if (result.ok) {
-        toast.success('تمت طباعة الفاتورة بنجاح');
+        toast.success(result.message);
       } else {
         toast.error(result.message || 'تعذر طباعة الفاتورة');
       }

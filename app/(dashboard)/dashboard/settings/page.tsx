@@ -772,6 +772,15 @@ export default function SettingsPage() {
 
             <div>
               <label className="label">نوع الاتصال</label>
+              {appleMobileDevice ? (
+                <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200" role="status">
+                  <div className="flex items-center gap-2 font-bold"><Printer size={17} /> الطباعة عبر نظام iPhone / iPad (AirPrint)</div>
+                  <p className="mt-2 leading-6">اتصال الويب المباشر عبر Bluetooth وUSB غير متاح على iOS. عند طباعة الفاتورة اختر طابعة AirPrint من نافذة النظام؛ يجب أن تكون الطابعة تدعم AirPrint وعلى شبكة Wi‑Fi نفسها.</p>
+                  <p className="mt-1 leading-6">إعداد USB أو Bluetooth أو IP المحفوظ لا يُستخدم على هذا الجهاز. اختيار الطابعة الافتراضية يتم من نافذة iOS ولا يستطيع موقع الويب تغييره.</p>
+                  <p className="mt-1 leading-6">إذا لم تظهر نافذة الطباعة عند فتح التطبيق من الشاشة الرئيسية، افتح الموقع في Safari ثم أعد الطباعة.</p>
+                  {cashierPrinter.connectionType === 'bluetooth' ? <p className="mt-1 font-semibold">الطابعة المحفوظة ({cashierPrinter.deviceName || 'Bluetooth'}) لن تتصل مباشرة من Safari أو التطبيق المثبّت.</p> : null}
+                </div>
+              ) : (
               <div className="grid gap-2 sm:grid-cols-3">
                 {[
                   { id: 'usb', label: 'USB', desc: 'اتصال مباشر عبر USB', icon: Usb },
@@ -799,9 +808,10 @@ export default function SettingsPage() {
                   );
                 })}
               </div>
+              )}
             </div>
 
-            {bluetoothUnavailableMessage && (
+            {bluetoothUnavailableMessage && !appleMobileDevice && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status">
                 <p className="font-semibold">{appleMobileDevice ? 'الاقتران المباشر عبر Bluetooth غير متاح على هذا الجهاز' : 'Bluetooth غير متاح في هذا المتصفح'}</p>
                 <p className="mt-1">{bluetoothUnavailableMessage}</p>
