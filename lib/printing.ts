@@ -58,8 +58,54 @@ export interface PrintResult {
   message: string;
 }
 
+export interface BluetoothPrinterDetails {
+  id: string;
+  name: string;
+}
+
 const ESC = 0x1b;
 const GS = 0x1d;
+const BLUETOOTH_PRINTER_SERVICES = [0x18f0, 0xffe0, 0xff00];
+
+export function isAppleMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+export function bluetoothSupportMessage(): string | null {
+  if (typeof navigator === 'undefined') return 'اتصال Bluetooth متاح من المتصفح فقط.';
+  if (isAppleMobileDevice()) {
+    return 'لا يدعم Safari على iPhone وiPad الاقتران المباشر بطابعات Bluetooth من تطبيق الويب. استخدم طابعة AirPrint من زر طباعة الفاتورة، أو تطبيق الشركة المصنّعة.';
+  }
+  if (!window.isSecureContext) return 'يلزم فتح التطبيق عبر HTTPS لاستخدام Bluetooth.';
+  const bluetooth = (navigator as any).bluetooth;
+  if (!bluetooth || typeof bluetooth.requestDevice !== 'function') {
+    return 'هذا المتصفح لا يدعم Web Bluetooth. جرّب Chrome أو Edge على جهاز متوافق، أو استخدم الطباعة عبر الشبكة.';
+  }
+  return null;
+}
+
+function getBluetoothApi() {
+  const unsupported = bluetoothSupportMessage();
+  if (unsupported) throw new Error(unsupported);
+  return (navigator as any).bluetooth;
+}
+
+async function assertBluetoothAvailable(bluetooth: any) {
+  if (typeof bluetooth.getAvailability === 'function' && !(await bluetooth.getAvailability())) {
+    throw new Error('Bluetooth غير متاح أو متوقف على هذا الجهاز. فعّله وقرّب الطابعة ثم أعد المحاولة.');
+  }
+}
+
+class PrintTransmissionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PrintTransmissionError';
+  }
+}
 
 const DEFAULT_PRINTER: PrinterConfig = {
   isEnabled: true,
@@ -118,7 +164,18 @@ function isUserCancel(error: unknown) {
 
 function friendlyError(error: unknown, connectionType: PrinterConfig['connectionType']) {
   const err = error as { message?: string; name?: string };
+  const bluetoothMessage = connectionType === 'bluetooth' ? bluetoothSupportMessage() : null;
   if (isUserCancel(error)) return 'تم إلغاء اختيار الجهاز.';
+  if (error instanceof PrintTransmissionError) {
+    return `انقطع الإرسال إلى الطابعة. قد تكون الفاتورة طُبعت جزئيًا؛ افحص الورقة قبل إعادة المحاولة. (${err.message})`;
+  }
+  if (err?.name === 'NotAllowedError' || err?.name === 'SecurityError') {
+    return 'لم تُمنح صلاحية الوصول للطابعة. اسمح بالوصول من إعدادات المتصفح ثم أعد المحاولة.';
+  }
+  if (connectionType === 'bluetooth' && bluetoothMessage) return bluetoothMessage;
+  if (connectionType === 'bluetooth' && err?.name === 'NetworkError') {
+    return 'تعذر الاتصال بالطابعة عبر BLE. تأكد من تشغيلها وقربها من الجهاز، ثم أعد البحث أو الاتصال.';
+  }
   if (connectionType === 'bluetooth' && err?.message?.includes('not supported')) return 'المتصفح لا يدعم Bluetooth.';
   if (connectionType === 'usb' && err?.message?.includes('not supported')) return 'المتصفح لا يدعم USB.';
   if (connectionType === 'network') return 'فشل bridge الشبكي. تأكد من IP/Port وتشغيل خدمة الطباعة.';
@@ -174,6 +231,47 @@ export class ThermalPrinter {
     return this.printReceipt(data, preferences);
   }
 
+  isBluetoothConnected(deviceId?: string): boolean {
+    return !!this.bluetoothDevice?.gatt?.connected &&
+      (!deviceId || this.bluetoothDevice.id === deviceId) &&
+      !!this.bluetoothCharacteristic;
+  }
+
+  async discoverBluetoothPrinter(): Promise<BluetoothPrinterDetails> {
+    const bluetooth = getBluetoothApi();
+    const request = bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: BLUETOOTH_PRINTER_SERVICES,
+    });
+    const device = await request;
+    await this.connectBluetoothDevice(device);
+    return { id: device.id, name: device.name || 'طابعة Bluetooth' };
+  }
+
+  async reconnectBluetoothPrinter(deviceId: string): Promise<BluetoothPrinterDetails> {
+    if (!deviceId) throw new Error('ابحث عن الطابعة أولاً لمنح المتصفح صلاحية الوصول إليها.');
+    if (this.isBluetoothConnected(deviceId)) {
+      return { id: deviceId, name: this.bluetoothDevice.name || 'طابعة Bluetooth' };
+    }
+
+    const bluetooth = getBluetoothApi();
+    await assertBluetoothAvailable(bluetooth);
+    if (typeof bluetooth.getDevices !== 'function') {
+      throw new Error('لا يدعم هذا المتصفح إعادة الاتصال المحفوظة. استخدم زر البحث واختر الطابعة مجددًا.');
+    }
+    const devices = await bluetooth.getDevices();
+    const device = devices.find((candidate: any) => candidate.id === deviceId);
+    if (!device) throw new Error('لم تعد صلاحية الطابعة محفوظة في هذا المتصفح. ابحث عنها واربطها مجددًا.');
+    await this.connectBluetoothDevice(device);
+    return { id: device.id, name: device.name || 'طابعة Bluetooth' };
+  }
+
+  disconnectBluetoothPrinter(): void {
+    this.bluetoothDevice?.gatt?.disconnect();
+    this.bluetoothDevice = null;
+    this.bluetoothCharacteristic = null;
+  }
+
   async testConnection(config?: Partial<PrinterConfig>): Promise<PrintResult> {
     const printer = normalizePrinter(config);
     if (!printer.isEnabled) return { ok: false, status: 'skipped', message: 'الطابعة غير مفعلة.' };
@@ -183,7 +281,7 @@ export class ThermalPrinter {
 
     try {
       if (printer.connectionType === 'usb') await this.ensureUSB();
-      if (printer.connectionType === 'bluetooth') await this.ensureBluetooth();
+      if (printer.connectionType === 'bluetooth') await this.ensureBluetooth(printer.deviceId);
       if (printer.connectionType === 'network') {
         const res = await fetch(`http://${printer.ip}:${printer.port}/print`, {
           method: 'POST',
@@ -225,10 +323,10 @@ export class ThermalPrinter {
       try {
         const bytes = await this.buildRasterReceipt(data, printer);
         await this.writeBytes(bytes, printer);
-        return { ok: true, status: 'printed', message: 'تمت طباعة فاتورة الكاشير.' };
+        return { ok: true, status: 'printed', message: 'تم إرسال الفاتورة إلى الطابعة.' };
       } catch (error) {
         lastMessage = friendlyError(error, printer.connectionType);
-        if (isUserCancel(error)) break;
+        if (isUserCancel(error) || error instanceof PrintTransmissionError) break;
         this.resetConnection(printer.connectionType);
       }
     }
@@ -239,15 +337,23 @@ export class ThermalPrinter {
   private async writeBytes(bytes: Uint8Array, printer: PrinterConfig) {
     if (printer.connectionType === 'usb') {
       await this.ensureUSB();
-      await this.usbDevice.transferOut(this.usbEndpoint.endpointNumber, bytes);
+      try {
+        await this.usbDevice.transferOut(this.usbEndpoint.endpointNumber, bytes);
+      } catch (error) {
+        throw new PrintTransmissionError((error as Error)?.message || 'USB write failed');
+      }
       return;
     }
 
     if (printer.connectionType === 'bluetooth') {
-      await this.ensureBluetooth();
+      await this.ensureBluetooth(printer.deviceId);
       const chunkSize = 180;
       for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-        await this.bluetoothCharacteristic.writeValue(bytes.slice(offset, offset + chunkSize));
+        try {
+          await this.bluetoothCharacteristic.writeValue(bytes.slice(offset, offset + chunkSize));
+        } catch (error) {
+          throw new PrintTransmissionError((error as Error)?.message || 'Bluetooth write failed');
+        }
       }
       return;
     }
@@ -256,8 +362,10 @@ export class ThermalPrinter {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 'escpos', data: Array.from(bytes) }),
+    }).catch((error) => {
+      throw new PrintTransmissionError((error as Error)?.message || 'Network write failed');
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new PrintTransmissionError(`HTTP ${res.status}`);
   }
 
   private async ensureUSB() {
@@ -277,25 +385,62 @@ export class ThermalPrinter {
     if (!this.usbEndpoint) throw new Error('لم يتم العثور على USB endpoint للطابعة.');
   }
 
-  private async ensureBluetooth() {
-    if (!('bluetooth' in navigator)) throw new Error('Web Bluetooth not supported');
-    if (!this.bluetoothDevice || !this.bluetoothDevice.gatt?.connected) {
-      this.bluetoothDevice = await (navigator as any).bluetooth.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: [0x18f0, 0xffe0, 0xff00],
-      });
-      const server = await this.bluetoothDevice.gatt.connect();
-      const services = await server.getPrimaryServices();
-      for (const service of services) {
-        const characteristics = await service.getCharacteristics();
-        const writable = characteristics.find((item: any) => item.properties.write || item.properties.writeWithoutResponse);
-        if (writable) {
-          this.bluetoothCharacteristic = writable;
-          break;
-        }
+  private async ensureBluetooth(deviceId?: string) {
+    const bluetooth = getBluetoothApi();
+    await assertBluetoothAvailable(bluetooth);
+    if (this.isBluetoothConnected(deviceId)) return;
+    if (this.bluetoothDevice?.gatt?.connected) this.disconnectBluetoothPrinter();
+
+    if (deviceId) {
+      if (typeof bluetooth.getDevices !== 'function') {
+        throw new Error('لا يدعم هذا المتصفح إعادة الاتصال المحفوظة. ابحث عن الطابعة واربطها مجددًا.');
       }
+      const devices = await bluetooth.getDevices();
+      const device = devices.find((candidate: any) => candidate.id === deviceId);
+      if (!device) throw new Error('ابحث عن الطابعة واربطها مجددًا قبل الطباعة.');
+      await this.connectBluetoothDevice(device);
+      return;
     }
-    if (!this.bluetoothCharacteristic) throw new Error('لم يتم العثور على قناة Bluetooth قابلة للكتابة.');
+    throw new Error('ابحث عن طابعة Bluetooth واربطها أولاً.');
+  }
+
+  private async connectBluetoothDevice(device: any) {
+    if (this.bluetoothDevice && this.bluetoothDevice.id !== device.id) {
+      this.disconnectBluetoothPrinter();
+    }
+    if (!device.gatt) {
+      throw new Error('الطابعة المحددة لا تعرض خدمة BLE قابلة للاتصال. طابعات Bluetooth Classic غير مدعومة من المتصفح.');
+    }
+    const server = device.gatt.connected ? device.gatt : await device.gatt.connect();
+    let services: any[];
+    try {
+      services = await server.getPrimaryServices();
+    } catch (error) {
+      device.gatt.disconnect();
+      throw new Error(
+        `تعذر قراءة خدمات BLE للطابعة. تأكد من دعم BLE ومنح المتصفح صلاحية الخدمة. ${((error as Error)?.message || '')}`.trim(),
+      );
+    }
+    let writableCharacteristic: any = null;
+    for (const service of services) {
+      const characteristics = await service.getCharacteristics();
+      writableCharacteristic = characteristics.find(
+        (item: any) => item.properties.write || item.properties.writeWithoutResponse,
+      );
+      if (writableCharacteristic) break;
+    }
+    if (!writableCharacteristic) {
+      device.gatt.disconnect();
+      throw new Error('الطابعة لا تعرض قناة BLE قابلة للكتابة، أو لا تستخدم بروتوكول ESC/POS متوافقًا.');
+    }
+
+    this.bluetoothDevice = device;
+    this.bluetoothCharacteristic = writableCharacteristic;
+    device.addEventListener('gattserverdisconnected', () => {
+      if (this.bluetoothDevice?.id === device.id) {
+        this.bluetoothCharacteristic = null;
+      }
+    });
   }
 
   private resetConnection(connectionType: PrinterConfig['connectionType']) {

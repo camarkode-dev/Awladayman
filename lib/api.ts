@@ -94,6 +94,10 @@ export const productsApi = {
   transferStock: (data: any) => post('/stock-transfers', data),
 };
 
+export const productImportExportApi = {
+  process: (data: any) => post('/products/import-export', data),
+};
+
 export const categoriesApi = {
   list: () => get('/categories'),
   create: (data: any) => post('/categories', data),

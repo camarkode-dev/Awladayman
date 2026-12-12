@@ -12,14 +12,19 @@ interface ReceiptModalProps {
   tenant: any;
   cashierName: string;
   currency: string;
+  paperWidth: '58mm' | '80mm';
+  systemPrint: boolean;
   onClose: () => void;
   onPrint: () => void;
 }
 
-export function ReceiptModal({ sale, tenant, cashierName, currency, onClose, onPrint }: ReceiptModalProps) {
+export function ReceiptModal({ sale, tenant, cashierName, currency, paperWidth, systemPrint, onClose, onPrint }: ReceiptModalProps) {
   const receiptRef = useRef<HTMLDivElement>(null);
+  const printLockRef = useRef(false);
   const [qrOne, setQrOne] = useState('');
   const [qrTwo, setQrTwo] = useState('');
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState('');
   useScrollLock({ enabled: true });
 
   const invoiceSettings = tenant?.invoiceSettings;
@@ -70,14 +75,29 @@ export function ReceiptModal({ sale, tenant, cashierName, currency, onClose, onP
 
   const remainingAmount = sale.creditInvoice?.remainingAmount ?? Math.max(0, (sale.total || 0) - (sale.paidAmount || 0));
 
+  const handlePrint = async () => {
+    if (printLockRef.current) return;
+    printLockRef.current = true;
+    setPrinting(true);
+    setPrintError('');
+    try {
+      await onPrint();
+    } catch (error) {
+      setPrintError(error instanceof Error ? error.message : 'تعذر بدء الطباعة.');
+    } finally {
+      printLockRef.current = false;
+      setPrinting(false);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm touch-pan-y">
-      <div className="my-4 flex max-h-[calc(100dvh-2rem)] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 touch-pan-y">
+    <div className="receipt-print-overlay fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm touch-pan-y">
+      <div className="receipt-print-container my-4 flex max-h-[calc(100dvh-2rem)] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 touch-pan-y">
         <div className="flex items-center justify-between border-b border-gray-100 p-4 dark:border-gray-800">
           <h2 className="font-bold text-gray-900 dark:text-white">تمت العملية ✓</h2>
           <div className="flex gap-2">
-            <button onClick={onPrint} className="flex items-center gap-1.5 rounded-xl bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-600 transition-colors hover:bg-brand-100 dark:bg-brand-950 dark:hover:bg-brand-900">
-              <Printer size={15} /> طباعة
+            <button onClick={handlePrint} disabled={printing} className="flex items-center gap-1.5 rounded-xl bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-600 transition-colors hover:bg-brand-100 disabled:opacity-50 dark:bg-brand-950 dark:hover:bg-brand-900">
+              <Printer size={15} /> {printing ? 'جار الطباعة...' : systemPrint ? 'طباعة عبر النظام' : 'طباعة'}
             </button>
             {typeof navigator.share !== 'undefined' && (
               <button onClick={handleShare} className="rounded-xl p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800">
@@ -90,8 +110,9 @@ export function ReceiptModal({ sale, tenant, cashierName, currency, onClose, onP
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto touch-pan-y">
-          <div ref={receiptRef} className="receipt p-5 font-mono text-xs" dir="rtl">
+        <div className="receipt-print-content flex-1 overflow-y-auto touch-pan-y">
+          {printError && <p className="px-4 pt-3 text-sm text-red-600" role="alert">{printError}</p>}
+          <div ref={receiptRef} className="receipt p-5 font-mono text-xs" data-paper-width={paperWidth} dir="rtl">
             <div className="mb-4 text-center">
               <div className="mb-2 flex justify-center">
                 {showLogo ? (

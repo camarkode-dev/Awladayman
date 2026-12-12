@@ -57,7 +57,7 @@ export function PaymentModal({ total, currency, onConfirm, onClose, isProcessing
   const requiresReceipt = !splitMode && needsReceipt(paymentMethod);
   const canConfirm = !isProcessing && (
     splitMode
-      ? splitRows.length > 0 && splitTotal >= total
+      ? splitRows.length > 0 && Math.abs(splitTotal - total) <= 0.01
       : paymentMethod === 'CREDIT'
         ? true
         : paidNum >= total

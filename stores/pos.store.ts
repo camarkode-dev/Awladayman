@@ -29,7 +29,7 @@ interface POSState {
   isProcessing: boolean;
   lastSale: any | null;
 
-  addItem: (product: any) => void;
+  addItem: (product: any) => boolean;
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, qty: number) => void;
   setItemDiscount: (productId: string, discount: number, type: 'amount' | 'percent') => void;
@@ -64,55 +64,65 @@ export const usePOSStore = create<POSState>((set, get) => ({
   lastSale: null,
 
   addItem: (product) => {
+    let added = false;
     set((state) => {
+      const stockValue = product.stock ?? product.inventory?.[0]?.quantity ?? 0;
+      const stock = Number.isFinite(Number(stockValue)) ? Math.max(0, Math.floor(Number(stockValue))) : 0;
       const existing = state.cart.find((i) => i.productId === product.id);
+      if (stock <= 0 || (existing && existing.quantity >= stock)) return state;
       if (existing) {
+        added = true;
         return {
-          cart: state.cart.map((i) =>
-            i.productId === product.id
-              ? {
-                  ...i,
-                  quantity: i.quantity + 1,
-                  taxAmount: ((i.unitPrice * (i.quantity + 1) - i.discountAmount) * i.taxRate) / 100,
-                  total: (i.unitPrice * (i.quantity + 1) - i.discountAmount) * (1 + i.taxRate / 100),
-                }
-              : i,
-          ),
+          cart: state.cart.map((i) => {
+            if (i.productId !== product.id) return i;
+            const quantity = i.quantity + 1;
+            const discountAmount = i.discountPercent > 0
+              ? (i.unitPrice * quantity * i.discountPercent) / 100
+              : i.discountAmount;
+            const afterDiscount = i.unitPrice * quantity - discountAmount;
+            const taxAmount = (afterDiscount * i.taxRate) / 100;
+            return { ...i, stock, quantity, discountAmount, taxAmount, total: afterDiscount + taxAmount };
+          }),
         };
       }
+      const price = Number(product.price);
+      if (!product.id || !Number.isFinite(price) || price < 0) return state;
       const taxRate = product.taxRate || 0;
-      const base = product.price;
-      const taxAmount = (base * taxRate) / 100;
+      const taxAmount = (price * taxRate) / 100;
       const newItem: CartItem = {
         productId: product.id,
         name: product.name,
         nameAr: product.nameAr,
         barcode: product.barcode,
         quantity: 1,
-        unitPrice: base,
+        unitPrice: price,
         discountPercent: 0,
         discountAmount: 0,
         taxRate,
         taxAmount,
-        total: base + taxAmount,
-        stock: product.stock ?? 999,
+        total: price + taxAmount,
+        stock,
       };
+      added = true;
       return { cart: [...state.cart, newItem] };
     });
+    return added;
   },
 
   removeItem: (productId) => set((state) => ({ cart: state.cart.filter((i) => i.productId !== productId) })),
 
   updateQuantity: (productId, qty) => {
+    if (!Number.isFinite(qty)) return;
     if (qty < 1) { get().removeItem(productId); return; }
     set((state) => ({
       cart: state.cart.map((i) => {
         if (i.productId !== productId) return i;
-        const base = i.unitPrice * qty;
-        const disc = i.discountAmount;
+        const safeQty = Math.min(Math.floor(qty), i.stock);
+        const base = i.unitPrice * safeQty;
+        const disc = i.discountPercent > 0 ? (base * i.discountPercent) / 100 : i.discountAmount;
         const afterDisc = base - disc;
         const taxAmt = (afterDisc * i.taxRate) / 100;
-        return { ...i, quantity: qty, taxAmount: taxAmt, total: afterDisc + taxAmt };
+        return { ...i, quantity: safeQty, discountAmount: disc, taxAmount: taxAmt, total: afterDisc + taxAmt };
       }),
     }));
   },
@@ -122,12 +132,15 @@ export const usePOSStore = create<POSState>((set, get) => ({
       cart: state.cart.map((i) => {
         if (i.productId !== productId) return i;
         const base = i.unitPrice * i.quantity;
-        const discAmt = type === 'percent' ? (base * discount) / 100 : discount;
+        const safeDiscount = Number.isFinite(discount) ? Math.max(0, discount) : 0;
+        const discAmt = type === 'percent'
+          ? (base * Math.min(safeDiscount, 100)) / 100
+          : Math.min(safeDiscount, base);
         const afterDisc = base - discAmt;
         const taxAmt = (afterDisc * i.taxRate) / 100;
         return {
           ...i,
-          discountPercent: type === 'percent' ? discount : 0,
+          discountPercent: type === 'percent' ? Math.min(safeDiscount, 100) : 0,
           discountAmount: discAmt,
           taxAmount: taxAmt,
           total: afterDisc + taxAmt,
@@ -136,7 +149,10 @@ export const usePOSStore = create<POSState>((set, get) => ({
     }));
   },
 
-  setInvoiceDiscount: (amount, type) => set({ invoiceDiscount: amount, invoiceDiscountType: type }),
+  setInvoiceDiscount: (amount, type) => {
+    const safeAmount = Number.isFinite(amount) ? Math.max(0, amount) : 0;
+    set({ invoiceDiscount: type === 'percent' ? Math.min(safeAmount, 100) : safeAmount, invoiceDiscountType: type });
+  },
   setCustomer: (id, name) => set({ customerId: id, customerName: name }),
   setPaymentMethod: (method) => set({ paymentMethod: method, splitPayments: [] }),
   addSplitPayment: (method, amount) => set((s) => ({ splitPayments: [...s.splitPayments, { method, amount }] })),
@@ -153,17 +169,23 @@ export const usePOSStore = create<POSState>((set, get) => ({
   totalDiscount: () => {
     const { cart, invoiceDiscount, invoiceDiscountType, subtotal } = get();
     const itemDiscs = cart.reduce((sum, i) => sum + i.discountAmount, 0);
-    const invoiceDisc = invoiceDiscountType === 'percent' ? (subtotal() * invoiceDiscount) / 100 : invoiceDiscount;
+    const sub = subtotal();
+    const requestedInvoiceDisc = invoiceDiscountType === 'percent' ? (sub * invoiceDiscount) / 100 : invoiceDiscount;
+    const invoiceDisc = Math.min(requestedInvoiceDisc, Math.max(0, sub - itemDiscs));
     return itemDiscs + invoiceDisc;
   },
   total: () => {
-    const { subtotal, totalTax, totalDiscount, invoiceDiscount, invoiceDiscountType } = get();
+    const { cart, subtotal, totalTax, invoiceDiscount, invoiceDiscountType } = get();
     const sub = subtotal();
-    const invDisc = invoiceDiscountType === 'percent' ? (sub * invoiceDiscount) / 100 : invoiceDiscount;
-    return sub - invDisc + totalTax();
+    const itemDiscount = cart.reduce((sum, item) => sum + item.discountAmount, 0);
+    const remainingSubtotal = Math.max(0, sub - itemDiscount);
+    const requestedInvoiceDiscount = invoiceDiscountType === 'percent' ? (sub * invoiceDiscount) / 100 : invoiceDiscount;
+    const invoiceDisc = Math.min(requestedInvoiceDiscount, remainingSubtotal);
+    return Math.max(0, sub - itemDiscount - invoiceDisc + totalTax());
   },
 
   checkout: async (paidAmount, tenantId, branchId, userId) => {
+    if (get().isProcessing) throw new Error('جاري إتمام عملية البيع بالفعل');
     const { cart, customerId, invoiceDiscount, invoiceDiscountType, paymentMethod, splitPayments, notes, total, clearCart } = get();
     if (!cart.length) throw new Error('السلة فارغة');
     if (paymentMethod === 'CREDIT' && !customerId) throw new Error('يجب اختيار العميل قبل حفظ فاتورة آجل');
@@ -171,6 +193,13 @@ export const usePOSStore = create<POSState>((set, get) => ({
     set({ isProcessing: true });
     const offlineId = crypto.randomUUID();
     const invoiceTotal = total();
+    const cartSubtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+    const itemDiscountTotal = cart.reduce((sum, item) => sum + item.discountAmount, 0);
+    const remainingSubtotal = Math.max(0, cartSubtotal - itemDiscountTotal);
+    const requestedInvoiceDiscount = invoiceDiscountType === 'percent'
+      ? (cartSubtotal * invoiceDiscount) / 100
+      : invoiceDiscount;
+    const effectiveInvoiceDiscount = Math.min(requestedInvoiceDiscount, remainingSubtotal);
     const change = Math.max(0, paidAmount - invoiceTotal);
 
     const salePayments = splitPayments.length > 0
@@ -194,8 +223,10 @@ export const usePOSStore = create<POSState>((set, get) => ({
         discountPercent: i.discountPercent,
         taxRate: i.taxRate,
       })),
-      discountAmount: invoiceDiscountType === 'amount' ? invoiceDiscount : undefined,
-      discountPercent: invoiceDiscountType === 'percent' ? invoiceDiscount : undefined,
+      discountAmount: invoiceDiscountType === 'amount' ? effectiveInvoiceDiscount : undefined,
+      discountPercent: invoiceDiscountType === 'percent' && cartSubtotal > 0
+        ? (effectiveInvoiceDiscount / cartSubtotal) * 100
+        : undefined,
       paidAmount,
       paymentMethod: splitPayments.length > 0 ? 'SPLIT' : paymentMethod,
       payments: salePayments,
@@ -221,7 +252,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
           invoiceNumber: `OFFLINE-${Date.now()}`,
           items: cart.map((i) => ({ ...i })),
           subtotal: cart.reduce((s, i) => s + i.unitPrice * i.quantity, 0),
-          discountAmount: invoiceDiscount,
+          discountAmount: effectiveInvoiceDiscount,
           taxAmount: cart.reduce((s, i) => s + i.taxAmount, 0),
           total: invoiceTotal,
           paidAmount,

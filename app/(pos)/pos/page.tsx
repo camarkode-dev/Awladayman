@@ -17,7 +17,7 @@ import {
 import { categoriesApi, productsApi } from '@/lib/api';
 import { resolveAppCurrency } from '@/lib/currency';
 import { db } from '@/lib/db';
-import { thermalPrinter, type ReceiptData } from '@/lib/printing';
+import { isAppleMobileDevice, thermalPrinter, type ReceiptData } from '@/lib/printing';
 import { cn, formatCurrency, summarizePaymentMethods } from '@/lib/utils';
 import { Logo } from '@/components/common/Logo';
 import { BarcodeScanner } from '@/components/pos/BarcodeScanner';
@@ -54,11 +54,15 @@ export default function POSPage() {
   const [showReceipt, setShowReceipt] = useState(false);
   const [lastSale, setLastSale] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showMobileCart, setShowMobileCart] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const productsCountRef = useRef(0);
+  const searchRequestRef = useRef(0);
+  const previousSearchRef = useRef('');
+  const checkoutLockRef = useRef(false);
 
   const branchId = activeBranchId || user?.branchId || '';
   const tenantId = user?.tenantId || tenant?.id || '';
@@ -123,7 +127,8 @@ export default function POSPage() {
             hydrateCategories(loadedProducts);
           }
         } else {
-          const offlineProducts = await db.products.where('tenantId').equals(tenantId).toArray();
+          const offlineProducts = (await db.products.where('tenantId').equals(tenantId).toArray())
+            .filter((product) => product.isActive !== false);
           const shapedProducts = offlineProducts.map((product) => ({
             ...product,
             inventory: [{ quantity: product.stock ?? 0 }],
@@ -144,8 +149,10 @@ export default function POSPage() {
   useEffect(() => {
     if (!user?.id) return;
     loadProducts();
-    const timer = window.setTimeout(() => searchRef.current?.focus(), 250);
-    return () => window.clearTimeout(timer);
+    if (window.matchMedia('(pointer: fine) and (min-width: 1024px)').matches) {
+      const timer = window.setTimeout(() => searchRef.current?.focus(), 250);
+      return () => window.clearTimeout(timer);
+    }
   }, [loadProducts, user?.id]);
 
   useEffect(() => {
@@ -157,7 +164,9 @@ export default function POSPage() {
       if (event.key === 'Escape') {
         setScanning(false);
         setSearch('');
-        searchRef.current?.focus();
+        if (window.matchMedia('(pointer: fine) and (min-width: 1024px)').matches) {
+          searchRef.current?.focus();
+        }
       }
       if (event.key === 'F10') {
         event.preventDefault();
@@ -198,7 +207,10 @@ export default function POSPage() {
           return;
         }
 
-        addItem({ ...product, stock });
+        if (!addItem({ ...product, stock })) {
+          toast.error('وصلت الكمية المضافة إلى الحد المتاح في المخزون');
+          return;
+        }
         toast.success(`تمت إضافة ${product.nameAr || product.name}`, { duration: 1400 });
       } catch {
         toast.error('حدث خطأ أثناء قراءة الباركود');
@@ -210,16 +222,25 @@ export default function POSPage() {
   useEffect(() => {
     if (!user?.id || !tenantId) return;
 
+    const query = search.trim();
+    const hadPreviousSearch = previousSearchRef.current.length > 0;
+    previousSearchRef.current = query;
+    const requestId = ++searchRequestRef.current;
     const timer = window.setTimeout(async () => {
-      if (!search.trim()) {
-        await loadProducts(false);
+      if (!query) {
+        if (hadPreviousSearch) {
+          setSearching(true);
+          await loadProducts(false);
+          if (requestId === searchRequestRef.current) setSearching(false);
+        }
         return;
       }
 
+      setSearching(true);
       try {
         if (isOnline) {
           const result = await productsApi.list({
-            search,
+            search: query,
             categoryId: activeCategory === 'all' ? undefined : activeCategory,
             branchId,
             withInventory: true,
@@ -230,21 +251,25 @@ export default function POSPage() {
             : Array.isArray(result)
               ? result
               : [];
-          setProducts(loadedProducts);
+          if (requestId === searchRequestRef.current) setProducts(loadedProducts);
         } else {
-          const results = await db.searchProducts(tenantId, search, 60);
+          const results = await db.searchProducts(tenantId, query, 60);
           const shapedProducts = results.map((product) => ({
             ...product,
             inventory: [{ quantity: product.stock ?? 0 }],
           }));
-          setProducts(
-            activeCategory === 'all'
-              ? shapedProducts
-              : shapedProducts.filter((product) => product.categoryId === activeCategory),
-          );
+          if (requestId === searchRequestRef.current) {
+            setProducts(
+              activeCategory === 'all'
+                ? shapedProducts
+                : shapedProducts.filter((product) => product.categoryId === activeCategory),
+            );
+          }
         }
       } catch {
-        setLoadError('تعذر تنفيذ البحث الآن');
+        if (requestId === searchRequestRef.current) setLoadError('تعذر تنفيذ البحث الآن');
+      } finally {
+        if (requestId === searchRequestRef.current) setSearching(false);
       }
     }, 180);
 
@@ -254,7 +279,7 @@ export default function POSPage() {
   const filteredProducts = useMemo(() => {
     let filtered = products;
     if (search.trim()) {
-      const q = search.toLowerCase();
+      const q = search.trim().toLowerCase();
       filtered = filtered.filter(
         (p: any) =>
           p.name?.toLowerCase().includes(q) ||
@@ -283,7 +308,10 @@ export default function POSPage() {
           toast.error('المنتج غير متاح في المخزون');
           return;
         }
-        addItem({ ...product, stock });
+        if (!addItem({ ...product, stock })) {
+          toast.error('وصلت الكمية المضافة إلى الحد المتاح في المخزون');
+          return;
+        }
         toast.success(`+1 ${product.nameAr || product.name}`, { duration: 900 });
         setSearch('');
         return;
@@ -344,8 +372,10 @@ export default function POSPage() {
   });
 
   const handleCheckout = async (paidAmount: number, paymentNotes?: string) => {
-    if (posStore.isProcessing) return;
+    if (checkoutLockRef.current || posStore.isProcessing) return;
+    checkoutLockRef.current = true;
     if (!user?.id) {
+      checkoutLockRef.current = false;
       toast.error('بيانات المستخدم غير مكتملة. أعد تسجيل الدخول ثم حاول مرة أخرى.');
       return;
     }
@@ -357,7 +387,7 @@ export default function POSPage() {
       setLastSale(sale);
       setShowPayment(false);
 
-      if (autoPrint && sale) {
+      if (autoPrint && sale && !isAppleMobileDevice()) {
         const printResult = await thermalPrinter.printReceipt(buildReceiptData(sale, paidAmount), cashierPrinter);
         if (printResult.ok) {
           toast.success(printResult.message);
@@ -370,6 +400,8 @@ export default function POSPage() {
       }
     } catch (error: any) {
       toast.error(error?.message || 'تعذر إتمام عملية البيع');
+    } finally {
+      checkoutLockRef.current = false;
     }
   };
 
@@ -386,46 +418,65 @@ export default function POSPage() {
 
   return (
     <div className="min-h-dvh flex flex-col lg:flex-row overflow-y-auto overscroll-contain bg-white dark:bg-gray-900 touch-pan-y">
-      <div className="flex-1 flex flex-col min-h-dvh overflow-hidden bg-white dark:bg-gray-900">
-        <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
-          <Logo size="xs" variant="horizontal" />
+      <div className="flex min-w-0 flex-1 flex-col min-h-dvh overflow-hidden bg-white dark:bg-gray-900">
+        <div className="grid min-w-0 grid-cols-1 gap-2 border-b border-gray-100 px-3 py-3 dark:border-gray-800 sm:px-4 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center lg:gap-3">
+          <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
+            <Logo size="xs" variant="horizontal" />
 
-          <div className="relative flex-1">
-            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <div className="flex shrink-0 items-center gap-1 lg:col-start-3 lg:row-start-1">
+              <button
+                onClick={() => setScanning(true)}
+                className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-500 transition-colors hover:bg-brand-100 dark:bg-brand-950"
+                title="مسح باركود"
+                aria-label="مسح باركود"
+              >
+                <ScanLine size={20} />
+              </button>
+              <button
+                onClick={() => loadProducts()}
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-gray-500 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
+                title="تحديث"
+                aria-label="تحديث المنتجات"
+              >
+                <RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} />
+              </button>
+              <button
+                onClick={() => router.push('/dashboard')}
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-gray-500 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
+                title="لوحة التحكم"
+                aria-label="لوحة التحكم"
+              >
+                <LayoutDashboard size={18} />
+              </button>
+              <span className="flex h-11 w-5 items-center justify-center text-xs text-gray-500" aria-label={isOnline ? 'متصل' : 'غير متصل'}>
+                {isOnline ? <Wifi size={14} className="text-green-500" /> : <WifiOff size={14} className="text-amber-500" />}
+              </span>
+            </div>
+          </div>
+
+          <div className="relative min-w-0 w-full max-w-full lg:col-start-2 lg:row-start-1">
+            <Search size={18} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               ref={searchRef}
               type="text"
-              placeholder="ابحث باسم المنتج أو الباركود"
-              className="w-full rounded-2xl border-0 bg-gray-100 py-2 ps-9 pe-4 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 dark:bg-gray-800"
+              inputMode="search"
+              dir="rtl"
+              aria-label="البحث عن المنتجات"
+              aria-busy={searching}
+              autoComplete="off"
+              enterKeyHint="search"
+              placeholder="اسم المنتج أو الكود"
+              className="box-border h-12 min-h-12 min-w-0 w-full max-w-full rounded-2xl border border-transparent bg-gray-100 py-0 ps-11 pe-11 text-base leading-normal text-right text-gray-900 placeholder:text-gray-500 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               onKeyDown={handleSearchKeyDown}
             />
-          </div>
-
-          <button
-            onClick={() => setScanning(true)}
-            className="rounded-xl bg-brand-50 p-2.5 text-brand-500 transition-colors hover:bg-brand-100 dark:bg-brand-950"
-            title="مسح باركود"
-          >
-            <ScanLine size={20} />
-          </button>
-          <button
-            onClick={() => loadProducts()}
-            className="rounded-xl p-2.5 text-gray-500 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
-            title="تحديث"
-          >
-            <RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} />
-          </button>
-          <button
-            onClick={() => router.push('/dashboard')}
-            className="rounded-xl p-2.5 text-gray-500 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
-            title="لوحة التحكم"
-          >
-            <LayoutDashboard size={18} />
-          </button>
-          <div className="flex items-center gap-1 text-xs text-gray-500">
-            {isOnline ? <Wifi size={14} className="text-green-500" /> : <WifiOff size={14} className="text-amber-500" />}
+            {searching && (
+              <>
+                <RefreshCw size={16} className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 animate-spin text-brand-500" aria-hidden="true" />
+                <span className="sr-only" role="status" aria-live="polite">جاري البحث عن المنتجات</span>
+              </>
+            )}
           </div>
         </div>
 
@@ -470,7 +521,7 @@ export default function POSPage() {
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-3">
           {loading ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {Array.from({ length: 18 }).map((_, index) => (
@@ -485,22 +536,31 @@ export default function POSPage() {
                 const categoryColor = product.category?.color || '#f97316';
                 const categoryLabel = product.category?.nameAr || product.category?.name || 'بدون فئة';
                 const productLabel = product.nameAr || product.name;
-                const stockLabel = stock <= 0 ? 'نفد' : stock <= 5 ? `قليل: ${stock}` : `متاح: ${stock}`;
+                const stockLabel = stock <= 0
+                  ? 'نفد'
+                  : inCart && inCart.quantity >= stock
+                    ? 'وصل للحد'
+                    : stock <= 5
+                      ? `قليل: ${stock}`
+                      : `متاح: ${stock}`;
 
                 return (
                   <button
                     key={product.id}
+                    disabled={stock <= 0}
                     onClick={() => {
                       if (stock <= 0) {
-                        toast.error('المنتج غير متاح في المخزون');
                         return;
                       }
 
-                      addItem({ ...product, stock });
+                      if (!addItem({ ...product, stock })) {
+                        toast.error('وصلت الكمية المضافة إلى الحد المتاح في المخزون');
+                        return;
+                      }
                       toast.success(`+1 ${product.nameAr || product.name}`, { duration: 900 });
                     }}
                     className={cn(
-                      'group relative flex min-h-[190px] flex-col overflow-hidden rounded-2xl border-2 bg-white text-start transition-all duration-150 active:scale-[0.98] dark:bg-gray-900',
+                      'group relative flex min-h-[190px] min-w-0 flex-col overflow-hidden rounded-2xl border-2 bg-white text-start transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 dark:bg-gray-900',
                       stock <= 0
                         ? 'cursor-not-allowed border-gray-100 opacity-55 dark:border-gray-800'
                         : inCart
@@ -607,11 +667,17 @@ export default function POSPage() {
           tenant={tenant}
           cashierName={`${user?.firstName} ${user?.lastName}`}
           currency={currency}
+          paperWidth={cashierPrinter.paperWidth}
+          systemPrint={isAppleMobileDevice()}
           onClose={() => {
             setShowReceipt(false);
             setLastSale(null);
           }}
           onPrint={async () => {
+            if (isAppleMobileDevice()) {
+              window.print();
+              return;
+            }
             const printResult = await thermalPrinter.printReceipt(buildReceiptData(lastSale), cashierPrinter);
             if (printResult.ok) toast.success(printResult.message);
             else toast.error(printResult.message);

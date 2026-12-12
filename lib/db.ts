@@ -3,9 +3,11 @@ import Dexie, { Table } from 'dexie';
 export interface OfflineProduct {
   id: string;
   tenantId: string;
+  isActive?: boolean;
   categoryId?: string;
   name: string;
   nameAr?: string;
+  sku?: string;
   barcode?: string;
   price: number;
   taxRate?: number;
@@ -99,14 +101,17 @@ export class PosDatabase extends Dexie {
   }
 
   async searchProducts(tenantId: string, query: string, limit = 20) {
-    const q = query.toLowerCase();
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
     return this.products
       .where('tenantId')
       .equals(tenantId)
       .filter((p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.nameAr || '').includes(q) ||
-        (p.barcode || '').includes(q),
+        p.isActive !== false && (
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.nameAr || '').toLowerCase().includes(q) ||
+        (p.sku || '').toLowerCase().includes(q) ||
+        (p.barcode || '').toLowerCase().includes(q)),
       )
       .limit(limit)
       .toArray();

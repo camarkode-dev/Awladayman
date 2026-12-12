@@ -79,6 +79,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <head>
         <meta name="google-site-verification" content="gnptN2kUVtY4NnzDos-bDV9ZrZeYhi7oO4rmum7QRLo" />
+        <link rel="describedby" href="/llms.txt" />
+        <link rel="ard" href="/.well-known/ard.json" type="application/json" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />

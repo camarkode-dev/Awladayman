@@ -1,0 +1,22 @@
+# أولاد أيمن للأدوات المنزلية
+
+> متجر مصري للأدوات المنزلية ومستلزمات المطبخ. تتضمن الروابط أدناه كتالوج المنتجات العام وصفحات المتجر وسياساته.
+
+Base URL: https://www.awladayman.store/
+
+## المتجر والكتالوج
+- [الصفحة الرئيسية](https://www.awladayman.store/): تصفح المتجر والعروض والمنتجات المتاحة.
+- [كتالوج المنتجات بصيغة JSON](https://www.awladayman.store/api/shop/catalog?limit=200): بيانات المنتجات والأقسام والأسعار العامة. يدعم البحث والتصفية عبر معاملات `search` و`categoryId` و`maxPrice` و`sort`.
+- [الأقسام](https://www.awladayman.store/categories): استكشاف أقسام المتجر.
+- [العروض](https://www.awladayman.store/offers): العروض والمنتجات المخفضة.
+
+## معلومات المتجر
+- [من نحن](https://www.awladayman.store/about)
+- [الخدمات](https://www.awladayman.store/services)
+- [تواصل معنا](https://www.awladayman.store/contact)
+- [سياسة الخصوصية](https://www.awladayman.store/privacy)
+- [الشروط والأحكام](https://www.awladayman.store/terms)
+- [الاستبدال والاسترجاع](https://www.awladayman.store/returns)
+
+## الفهرسة
+- [خريطة الموقع XML](https://www.awladayman.store/sitemap.xml)

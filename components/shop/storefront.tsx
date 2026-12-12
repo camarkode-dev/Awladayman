@@ -500,6 +500,7 @@ export function ShopStorefront({ initialCategoryId, pageTitle, pageDescription }
     <>
       {!initialLoadComplete && <StoreLoading />}
 
+      <main id="main-content">
       <div className="mx-auto w-full max-w-[1440px] space-y-6 pb-28 xl:pb-10">
         <header className="rounded-2xl border border-gray-200 bg-white px-4 py-4 shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -529,6 +530,23 @@ export function ShopStorefront({ initialCategoryId, pageTitle, pageDescription }
             </div>
           </div>
         </header>
+
+        {!initialLoadComplete ? (
+          <div aria-hidden="true" className="space-y-6 animate-pulse">
+            <div className="aspect-[1.25/1] max-h-[420px] rounded-3xl bg-gray-100 dark:bg-gray-800 sm:aspect-[2.25/1] lg:aspect-[3.2/1]" />
+            <div className="h-40 rounded-2xl bg-gray-50 px-3 py-5 dark:bg-gray-900/50 sm:h-44" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, index) => (
+                <div key={index} className="overflow-hidden rounded-2xl border border-gray-100 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+                  <div className="aspect-[4/3] rounded-xl bg-gray-100 dark:bg-gray-800" />
+                  <div className="mt-3 h-4 rounded bg-gray-100 dark:bg-gray-800" />
+                  <div className="mt-2 h-4 w-2/3 rounded bg-gray-100 dark:bg-gray-800" />
+                  <div className="mt-4 h-9 rounded-xl bg-gray-100 dark:bg-gray-800" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {!hasCatalogFilters && catalog.banners?.length ? (() => {
           const banner = catalog.banners[Math.min(activeBanner, catalog.banners.length - 1)];
@@ -603,6 +621,8 @@ export function ShopStorefront({ initialCategoryId, pageTitle, pageDescription }
       </div>
 
       {cartOpen ? <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setCartOpen(false)}><section role="dialog" aria-modal="true" aria-label="سلة التسوق" onClick={(event) => event.stopPropagation()} className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 sm:rounded-3xl"><header className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-800"><div className="flex items-center gap-2"><ShoppingCart size={19} className="text-brand-600"/><h2 className="text-lg font-black text-gray-900 dark:text-white">سلة التسوق</h2><span className="text-xs text-gray-400">({cartCount})</span></div><div className="flex items-center gap-2">{renderedCart.length ? <button type="button" onClick={clearCart} className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-500" aria-label="إفراغ السلة"><Trash2 size={17}/></button> : null}<button type="button" onClick={() => setCartOpen(false)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="إغلاق السلة"><X size={19}/></button></div></header><div className="min-h-36 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">{renderedCart.length ? renderedCart.map((item) => <article key={item.productId} className="rounded-2xl border border-gray-100 p-3 dark:border-gray-800"><div className="flex gap-3"><ProductImage src={item.image} alt={item.nameAr || item.name} className="h-16 w-16 rounded-xl object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-gray-900 dark:text-white">{item.nameAr || item.name}</p><p className="mt-1 text-xs text-gray-500">{formatCurrency(item.price, renderedCurrency)}</p></div><button type="button" onClick={() => removeItem(item.productId)} className="self-start rounded-lg p-2 text-gray-400 hover:text-red-500" aria-label="إزالة المنتج من السلة"><X size={16}/></button></div><div className="mt-3 flex items-center gap-2"><button type="button" onClick={() => updateQuantity(item.productId, item.quantity - 1)} className="rounded-lg bg-gray-100 p-2 dark:bg-gray-800" aria-label="تقليل الكمية"><Minus size={14}/></button><span className="min-w-7 text-center text-sm font-black">{item.quantity}</span><button type="button" onClick={() => updateQuantity(item.productId, item.quantity + 1)} className="rounded-lg bg-gray-100 p-2 dark:bg-gray-800" aria-label="زيادة الكمية"><Plus size={14}/></button><span className="ms-auto text-sm font-black text-brand-600 dark:text-brand-300">{formatCurrency(item.price * item.quantity, renderedCurrency)}</span></div></article>) : <div className="py-10 text-center"><ShoppingCart size={34} className="mx-auto text-gray-300"/><p className="mt-3 font-bold text-gray-700 dark:text-gray-200">السلة فارغة</p><button type="button" onClick={() => setCartOpen(false)} className="mt-3 text-sm font-bold text-brand-600">متابعة التسوق</button></div>}</div><footer className="space-y-3 border-t border-gray-100 p-4 dark:border-gray-800"><div className="flex items-center justify-between text-sm"><span className="text-gray-500">الإجمالي</span><strong className="text-gray-900 dark:text-white">{formatCurrency(cartSubtotal, renderedCurrency)}</strong></div><button type="button" onClick={handleCheckoutClick} disabled={!renderedCart.length} className="btn-brand flex min-h-12 w-full items-center justify-center gap-2 disabled:opacity-50"><ShoppingCart size={17}/>إتمام الطلب</button></footer></section></div> : null}
+        </main>
+
       <footer className="mt-8 rounded-[24px] border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:p-7">
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">

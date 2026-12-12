@@ -4,6 +4,7 @@ node_modules/
 .env.production
 dist/
 .next/
+public/pdf.worker.min.mjs
 build/
 coverage/
 *.log

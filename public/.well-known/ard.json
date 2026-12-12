@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "identifier": "urn:air:awladayman.store:api/shop/catalog",
+      "displayName": "كتالوج منتجات أولاد أيمن العام",
+      "type": "application/json",
+      "url": "https://www.awladayman.store/api/shop/catalog?limit=200",
+      "description": "واجهة قراءة عامة بصيغة JSON تعرض المنتجات النشطة وأسعارها وأقسامها، وتدعم البحث والتصفية. لا تنفذ الطلبات أو الدفع.",
+      "representativeQueries": [
+        "ما المنتجات المنزلية المتاحة وما أسعارها؟",
+        "ابحث عن منتجات ضمن قسم معين أو بحد أقصى للسعر.",
+        "ما الأقسام والمنتجات المتاحة في متجر أولاد أيمن؟"
+      ],
+      "capabilities": [
+        "read-product-catalog",
+        "search-products",
+        "filter-products"
+      ]
+    }
+  ]
+}

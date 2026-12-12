@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import {
   LayoutDashboard, ShoppingCart, Package, Users, Bot,
   Settings, Truck, DollarSign, GitBranch, Bell, ShieldCheck,
-  LogOut, ChevronRight, ArrowLeftRight, ReceiptText, TrendingUp, Tag, Landmark, ClipboardList, Images,
+  LogOut, ChevronRight, ArrowLeftRight, ReceiptText, TrendingUp, Tag, Landmark, ClipboardList, Images, FileSpreadsheet,
 } from 'lucide-react';
 
 interface NavItem {
@@ -23,6 +23,7 @@ const navItems: NavItem[] = [
   { label: 'لوحة التحكم', href: '/dashboard', icon: LayoutDashboard },
   { label: 'نقطة البيع', href: '/pos', icon: ShoppingCart },
   { label: 'المنتجات', href: '/dashboard/products', icon: Package },
+  { label: 'استيراد وتصدير المنتجات PDF', href: '/dashboard/product-import-export', icon: FileSpreadsheet, roles: ['OWNER', 'ADMIN'] },
   { label: 'الفئات', href: '/dashboard/categories', icon: Tag, roles: ['OWNER', 'ADMIN'] },
   { label: 'العملاء', href: '/dashboard/customers', icon: Users },
   { label: 'فواتير الآجل', href: '/dashboard/credit-invoices', icon: Landmark },

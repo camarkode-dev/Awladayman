@@ -4,7 +4,9 @@
   "private": true,
   "packageManager": "npm@10.0.0",
   "scripts": {
+    "predev": "node scripts/copy-pdf-worker.js",
     "dev": "next dev -p 3000",
+    "prebuild": "node scripts/copy-pdf-worker.js",
     "build": "node scripts/build.js",
     "start": "next start -p 3000",
     "lint": "next lint",
@@ -37,6 +39,7 @@
     "next": "^14.2.31",
     "next-themes": "^0.3.0",
     "nodemailer": "6.9.14",
+    "pdfjs-dist": "5.4.624",
     "pg": "^8.22.0",
     "qrcode": "^1.5.3",
     "react": "^18.2.0",
@@ -70,7 +73,7 @@
     "typescript": "^5.4.3"
   },
   "engines": {
-    "node": ">=20.0.0",
+    "node": ">=20.16.0",
     "npm": ">=10.0.0"
   }
 }

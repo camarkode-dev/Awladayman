@@ -108,7 +108,8 @@ export async function POST(req: NextRequest) {
 
           const costPrice = item.costPrice || product?.costPrice || 0;
           const base = item.unitPrice * item.quantity;
-          const discountAmt = item.discountAmount || (base * (item.discountPercent || 0)) / 100;
+          const requestedDiscount = item.discountAmount || (base * (item.discountPercent || 0)) / 100;
+          const discountAmt = Math.min(base, Math.max(0, requestedDiscount));
           const afterDiscount = base - discountAmt;
           const taxAmt = (afterDiscount * item.taxRate) / 100;
           const total = afterDiscount + taxAmt;
@@ -178,8 +179,11 @@ export async function POST(req: NextRequest) {
         }),
       );
 
-      const invoiceDisc = body.discountAmount || (subtotal * (body.discountPercent || 0)) / 100;
-      const finalTotal = subtotal - invoiceDisc + totalTax;
+      const itemDiscountTotal = enrichedItems.reduce((sum, item) => sum + item.discountAmount, 0);
+      const remainingSubtotal = Math.max(0, subtotal - itemDiscountTotal);
+      const requestedInvoiceDiscount = body.discountAmount || (subtotal * (body.discountPercent || 0)) / 100;
+      const invoiceDisc = Math.min(requestedInvoiceDiscount, remainingSubtotal);
+      const finalTotal = Math.max(0, subtotal - itemDiscountTotal - invoiceDisc + totalTax);
       const paymentTotal = paymentRows.reduce((sum, row) => sum + row.amount, 0);
       const changeAmount = Math.max(0, paymentTotal - finalTotal);
       const customerId = body.customerId || null;

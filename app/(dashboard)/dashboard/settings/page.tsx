@@ -24,7 +24,7 @@ import {
   getCountryByCurrency,
   getRegionalConfig,
 } from '@/lib/currency';
-import { thermalPrinter } from '@/lib/printing';
+import { bluetoothSupportMessage, isAppleMobileDevice, thermalPrinter } from '@/lib/printing';
 import { useAuthStore } from '@/stores/auth.store';
 import { type PrinterConfig, useSettingsStore } from '@/stores/settings.store';
 
@@ -57,6 +57,10 @@ export default function SettingsPage() {
   const [paymentSaving, setPaymentSaving] = useState(false);
   const [printerBusy, setPrinterBusy] = useState<string | null>(null);
   const [printerStatus, setPrinterStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [appleMobileDevice, setAppleMobileDevice] = useState(false);
+  const [bluetoothUnavailableMessage, setBluetoothUnavailableMessage] = useState<string | null>(null);
+  const [bluetoothConnected, setBluetoothConnected] = useState(false);
+  const [printerEnvironmentReady, setPrinterEnvironmentReady] = useState(false);
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -88,6 +92,21 @@ export default function SettingsPage() {
     qrTwoLabel: 'QR 2',
     qrTwoValue: '',
   });
+
+  useEffect(() => {
+    setAppleMobileDevice(isAppleMobileDevice());
+    setBluetoothUnavailableMessage(bluetoothSupportMessage());
+    setPrinterEnvironmentReady(true);
+  }, []);
+
+  useEffect(() => {
+    const refreshConnectionState = () => {
+      setBluetoothConnected(thermalPrinter.isBluetoothConnected(cashierPrinter.deviceId));
+    };
+    refreshConnectionState();
+    const timer = window.setInterval(refreshConnectionState, 1500);
+    return () => window.clearInterval(timer);
+  }, [cashierPrinter.deviceId]);
 
   const resizeLogo = (file: File) =>
     new Promise<string>((resolve, reject) => {
@@ -271,16 +290,39 @@ export default function SettingsPage() {
     updateCashierPrinter(patch);
   };
 
-  const runPrinterAction = async (action: 'connect' | 'arabic' | 'qr') => {
+  const runPrinterAction = async (action: 'search' | 'reconnect' | 'disconnect' | 'connect' | 'arabic' | 'qr') => {
     setPrinterBusy(action);
     setPrinterStatus(null);
     try {
-      const result =
-        action === 'connect'
-          ? await thermalPrinter.testConnection(cashierPrinter)
-          : action === 'qr'
-            ? await thermalPrinter.printQrTest(cashierPrinter)
-            : await thermalPrinter.printArabicTest(cashierPrinter);
+      if (action === 'search') {
+        const device = await thermalPrinter.discoverBluetoothPrinter();
+        updateCashierPrinter({
+          connectionType: 'bluetooth',
+          deviceName: device.name,
+          deviceId: device.id,
+          deviceAddress: device.id,
+          lastConnected: new Date().toISOString(),
+        });
+        setPrinterStatus({ ok: true, message: `تم الاتصال بـ ${device.name}. اطبع اختبارًا للتأكد من توافق ESC/POS.` });
+        return;
+      }
+      if (action === 'reconnect') {
+        const device = await thermalPrinter.reconnectBluetoothPrinter(cashierPrinter.deviceId);
+        updateCashierPrinter({ deviceName: device.name, lastConnected: new Date().toISOString() });
+        setPrinterStatus({ ok: true, message: `تمت إعادة الاتصال بـ ${device.name}.` });
+        return;
+      }
+      if (action === 'disconnect') {
+        thermalPrinter.disconnectBluetoothPrinter();
+        setPrinterStatus({ ok: true, message: 'تم فصل الطابعة عن هذا المتصفح.' });
+        return;
+      }
+
+      const result = action === 'connect'
+        ? await thermalPrinter.testConnection(cashierPrinter)
+        : action === 'qr'
+          ? await thermalPrinter.printQrTest(cashierPrinter)
+          : await thermalPrinter.printArabicTest(cashierPrinter);
       setPrinterStatus({ ok: result.ok, message: result.message });
       if (result.ok) updateCashierPrinter({ lastConnected: new Date().toISOString() });
     } catch (error: any) {
@@ -733,9 +775,9 @@ export default function SettingsPage() {
               <div className="grid gap-2 sm:grid-cols-3">
                 {[
                   { id: 'usb', label: 'USB', desc: 'اتصال مباشر عبر USB', icon: Usb },
-                  { id: 'bluetooth', label: 'بلوتوث', desc: 'اتصال لاسلكي بالبلوتوث', icon: Bluetooth },
+                  { id: 'bluetooth', label: 'بلوتوث BLE', desc: 'BLE + ESC/POS فقط، ليس Bluetooth Classic', icon: Bluetooth },
                   { id: 'network', label: 'شبكة محلية', desc: 'اتصال عبر جسر HTTP', icon: PlugZap },
-                ].map((option) => {
+                ].filter((option) => option.id !== 'bluetooth' || (printerEnvironmentReady && !bluetoothUnavailableMessage)).map((option) => {
                   const Icon = option.icon;
                   const selected = cashierPrinter.connectionType === option.id;
                   return (
@@ -759,27 +801,85 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-2">
-              <div>
-                <label className="label">اسم الجهاز</label>
-                <input
-                  className="input"
-                  value={cashierPrinter.deviceName}
-                  onChange={(event) => updatePrinter({ deviceName: event.target.value })}
-                  placeholder="طابعة الكاشير"
-                />
+            {bluetoothUnavailableMessage && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status">
+                <p className="font-semibold">{appleMobileDevice ? 'الاقتران المباشر عبر Bluetooth غير متاح على هذا الجهاز' : 'Bluetooth غير متاح في هذا المتصفح'}</p>
+                <p className="mt-1">{bluetoothUnavailableMessage}</p>
+                {cashierPrinter.connectionType === 'bluetooth' && (
+                  <p className="mt-1">الطابعة المحفوظة: {cashierPrinter.deviceName || 'غير محددة'}؛ لن يحاول التطبيق الاتصال بها هنا.</p>
+                )}
               </div>
-              <div>
-                <label className="label">معرّف الجهاز أو عنوانه</label>
-                <input
-                  className="input"
-                  value={cashierPrinter.deviceId || cashierPrinter.deviceAddress}
-                  onChange={(event) => updatePrinter({ deviceId: event.target.value, deviceAddress: event.target.value })}
-                  dir="ltr"
-                  placeholder="اختياري"
-                />
+            )}
+
+            {!bluetoothUnavailableMessage && cashierPrinter.connectionType === 'bluetooth' && (
+              <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-900 dark:bg-blue-950/30">
+                <div>
+                  <p className="text-sm font-bold text-blue-900 dark:text-blue-200">طابعة Bluetooth BLE</p>
+                  <p className="mt-1 text-xs text-blue-800 dark:text-blue-300">
+                    البحث يفتح قائمة الأجهزة التي يوفرها المتصفح؛ لا يمكن للتطبيق تعداد الأجهزة دون موافقتك. يلزم دعم BLE وخاصية GATT قابلة للكتابة وبروتوكول ESC/POS.
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-blue-900 dark:text-blue-200">
+                    الحالة: {bluetoothConnected ? 'متصلة بهذا المتصفح' : 'غير متصلة'} — {cashierPrinter.deviceName || 'لم تُحفظ طابعة'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => runPrinterAction('search')}
+                    disabled={!!printerBusy}
+                    className="btn-secondary flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <Bluetooth size={16} />
+                    {printerBusy === 'search' ? 'جار البحث...' : 'بحث وربط طابعة'}
+                  </button>
+                  <button
+                    onClick={() => runPrinterAction('reconnect')}
+                    disabled={!!printerBusy || !cashierPrinter.deviceId}
+                    className="btn-secondary flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <RotateCcw size={16} />
+                    {printerBusy === 'reconnect' ? 'جار إعادة الاتصال...' : 'إعادة الاتصال'}
+                  </button>
+                  <button
+                    onClick={() => runPrinterAction('disconnect')}
+                    disabled={!!printerBusy || !bluetoothConnected}
+                    className="btn-secondary flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <XCircle size={16} />
+                    فصل الاتصال
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
+
+            {appleMobileDevice && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200">
+                لطباعة الفاتورة على iPhone أو iPad، افتح الفاتورة واضغط «طباعة» ثم اختر طابعة AirPrint المتاحة من نافذة iOS. اختيار الطابعة وإعدادها الافتراضي يتمان من النظام؛ طابعات Bluetooth غير المتوافقة مع AirPrint تحتاج تطبيق الشركة المصنّعة أو تكاملاً أصليًا غير موجود في تطبيق الويب.
+              </div>
+            )}
+
+            {!appleMobileDevice && (
+              <div className="grid gap-3 md:grid-cols-2">
+                <div>
+                  <label className="label">اسم الجهاز</label>
+                  <input
+                    className="input"
+                    value={cashierPrinter.deviceName}
+                    onChange={(event) => updatePrinter({ deviceName: event.target.value })}
+                    placeholder="طابعة الكاشير"
+                  />
+                </div>
+                <div>
+                  <label className="label">معرّف الجهاز أو عنوانه</label>
+                  <input
+                    className="input"
+                    value={cashierPrinter.deviceId || cashierPrinter.deviceAddress}
+                    onChange={(event) => updatePrinter({ deviceId: event.target.value, deviceAddress: event.target.value })}
+                    dir="ltr"
+                    placeholder="اختياري"
+                  />
+                </div>
+              </div>
+            )}
 
             {cashierPrinter.connectionType === 'network' && (
               <div className="grid gap-3 md:grid-cols-[1fr,160px]">
@@ -860,32 +960,38 @@ export default function SettingsPage() {
               </span>
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-3">
-              <button
-                onClick={() => runPrinterAction('connect')}
-                disabled={!!printerBusy || !cashierPrinter.isEnabled}
-                className="btn-secondary flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                <PlugZap size={16} />
-                {printerBusy === 'connect' ? 'جار الاختبار...' : 'اختبار اتصال'}
-              </button>
-              <button
-                onClick={() => runPrinterAction('arabic')}
-                disabled={!!printerBusy || !cashierPrinter.isEnabled}
-                className="btn-secondary flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                <Printer size={16} />
-                {printerBusy === 'arabic' ? 'جار الطباعة...' : 'اختبار عربي'}
-              </button>
-              <button
-                onClick={() => runPrinterAction('qr')}
-                disabled={!!printerBusy || !cashierPrinter.isEnabled}
-                className="btn-secondary flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                <QrCode size={16} />
-                {printerBusy === 'qr' ? 'جار الطباعة...' : 'اختبار QR'}
-              </button>
-            </div>
+            {!appleMobileDevice ? (
+              <div className="grid gap-2 sm:grid-cols-3">
+                <button
+                  onClick={() => runPrinterAction('connect')}
+                  disabled={!!printerBusy || !cashierPrinter.isEnabled}
+                  className="btn-secondary flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <PlugZap size={16} />
+                  {printerBusy === 'connect' ? 'جار الاختبار...' : 'اختبار اتصال'}
+                </button>
+                <button
+                  onClick={() => runPrinterAction('arabic')}
+                  disabled={!!printerBusy || !cashierPrinter.isEnabled}
+                  className="btn-secondary flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <Printer size={16} />
+                  {printerBusy === 'arabic' ? 'جار الطباعة...' : 'اختبار عربي'}
+                </button>
+                <button
+                  onClick={() => runPrinterAction('qr')}
+                  disabled={!!printerBusy || !cashierPrinter.isEnabled}
+                  className="btn-secondary flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <QrCode size={16} />
+                  {printerBusy === 'qr' ? 'جار الطباعة...' : 'اختبار QR'}
+                </button>
+              </div>
+            ) : (
+              <p className="rounded-xl bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                لا يمكن اختبار اتصال Bluetooth أو إرسال ESC/POS مباشرة من iOS. اختبر الطباعة عبر AirPrint من زر «طباعة عبر النظام» داخل فاتورة محفوظة.
+              </p>
+            )}
 
             {printerStatus && (
               <div
@@ -904,11 +1010,14 @@ export default function SettingsPage() {
           <div className="flex items-center justify-between rounded-xl bg-gray-50 p-3 dark:bg-gray-800">
             <div>
               <p className="text-sm font-semibold">طباعة تلقائية بعد الدفع</p>
-              <p className="mt-0.5 text-xs text-gray-400">فشل الطباعة لا يمنع إتمام البيع.</p>
+              <p className="mt-0.5 text-xs text-gray-400">
+                {appleMobileDevice ? 'غير متاحة على iOS؛ افتح الفاتورة واضغط طباعة لتأكيدها من نافذة النظام.' : 'فشل الطباعة لا يمنع إتمام البيع.'}
+              </p>
             </div>
             <button
               onClick={() => setAutoPrint(!autoPrint)}
-              className={`relative h-6 w-12 rounded-full transition-all ${
+              disabled={appleMobileDevice}
+              className={`relative h-6 w-12 rounded-full transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                 autoPrint ? 'bg-brand-500' : 'bg-gray-300 dark:bg-gray-600'
               }`}
             >

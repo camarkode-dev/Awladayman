@@ -21,6 +21,7 @@ export function CartPanel({ currency, onCheckout, branchId, tenantId, isMobileOp
     cart, removeItem, updateQuantity, setInvoiceDiscount,
     setCustomer, clearCart, subtotal, totalTax, totalDiscount, total,
     customerId, customerName, invoiceDiscount, invoiceDiscountType,
+    isProcessing,
   } = usePOSStore();
 
   const [showDiscount, setShowDiscount] = useState(false);
@@ -197,7 +198,7 @@ export function CartPanel({ currency, onCheckout, branchId, tenantId, isMobileOp
                   <p className="text-xs text-gray-400 mt-0.5">{formatCurrency(item.unitPrice, currency)} × {item.quantity}</p>
                 </div>
                 <p className="text-sm font-bold text-brand-500 flex-shrink-0">{formatCurrency(item.total, currency)}</p>
-                <button onClick={() => removeItem(item.productId)} className="text-gray-300 hover:text-red-400 transition-colors flex-shrink-0">
+                <button onClick={() => removeItem(item.productId)} aria-label={`حذف ${item.nameAr || item.name}`} className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl text-gray-400 hover:bg-red-50 hover:text-red-500 transition-colors dark:hover:bg-red-950">
                   <X size={16} />
                 </button>
               </div>
@@ -205,7 +206,8 @@ export function CartPanel({ currency, onCheckout, branchId, tenantId, isMobileOp
                 <div className="flex items-center gap-1">
                   <button
                     onClick={() => updateQuantity(item.productId, item.quantity - 1)}
-                    className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center hover:bg-brand-100 dark:hover:bg-brand-900 transition-colors"
+                    aria-label="تقليل الكمية"
+                    className="h-10 w-10 rounded-xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center hover:bg-brand-100 dark:hover:bg-brand-900 transition-colors"
                   >
                     <Minus size={13} />
                   </button>
@@ -213,12 +215,17 @@ export function CartPanel({ currency, onCheckout, branchId, tenantId, isMobileOp
                     type="number"
                     value={item.quantity}
                     min={1}
+                    max={item.stock}
+                    inputMode="numeric"
+                    aria-label={`كمية ${item.nameAr || item.name}`}
                     onChange={(e) => updateQuantity(item.productId, parseInt(e.target.value) || 1)}
-                    className="w-10 text-center text-sm font-bold bg-transparent focus:outline-none"
+                    className="h-10 w-14 rounded-lg text-center text-base font-bold bg-transparent focus:outline-none focus:ring-2 focus:ring-brand-500"
                   />
                   <button
                     onClick={() => updateQuantity(item.productId, item.quantity + 1)}
-                    className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center hover:bg-brand-100 dark:hover:bg-brand-900 transition-colors"
+                    disabled={item.quantity >= item.stock || isProcessing}
+                    aria-label="زيادة الكمية"
+                    className="h-10 w-10 rounded-xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center hover:bg-brand-100 dark:hover:bg-brand-900 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Plus size={13} />
                   </button>
@@ -291,7 +298,8 @@ export function CartPanel({ currency, onCheckout, branchId, tenantId, isMobileOp
 
           <button
             onClick={onCheckout}
-            className="w-full btn-brand py-4 text-base rounded-2xl flex items-center justify-center gap-2 font-black"
+            disabled={isProcessing || cart.length === 0}
+            className="w-full btn-brand py-4 text-base rounded-2xl flex items-center justify-center gap-2 font-black disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ShoppingCart size={20} />
             إتمام الدفع (F10)

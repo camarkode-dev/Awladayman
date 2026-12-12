@@ -13,7 +13,7 @@ export async function middleware(request: NextRequest) {
   const isStaticAsset =
     !pathname.startsWith('/api/') &&
     !pathname.startsWith('/auth/') &&
-    /\.(?:avif|bmp|css|eot|gif|ico|jpe?g|js|map|mp4|pdf|png|svg|ttf|webp|woff2?)$/i.test(pathname);
+    /\.(?:avif|bmp|css|eot|gif|ico|jpe?g|js|mjs|map|mp4|pdf|png|svg|ttf|webp|woff2?)$/i.test(pathname);
 
   // Files in `public/` are served from the URL root; they never pass through
   // an authentication gate. In particular, storefront logos must load for guests.
@@ -24,8 +24,16 @@ export async function middleware(request: NextRequest) {
     pathname === '/' ||
     pathname === '/privacy' ||
     pathname === '/sitemap.xml' ||
-    pathname === '/robots.txt'
+    pathname === '/robots.txt' ||
+    pathname === '/llms.txt' ||
+    pathname === '/.well-known/ard.json'
   ) {
+    return NextResponse.next();
+  }
+
+  // This read-only catalog endpoint is intentionally public and is referenced
+  // by the ARD manifest for agents. It does not need a Supabase session.
+  if (pathname === '/api/shop/catalog' && request.method === 'GET') {
     return NextResponse.next();
   }
 
